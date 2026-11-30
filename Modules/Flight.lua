@@ -1,5 +1,5 @@
 -- EverlookDB Bar: flight timer. While you ride a flight path the bar shows where to and the time left
--- ("» Ironforge 1:42"). It learns each route's time from your own flights (a running average, outliers left out);
+-- ("» Ironforge 1:42"), and the flight map's tooltips say how long each flight takes. It learns each route's time from your own flights (a running average, outliers left out);
 -- until you have flown a route it counts down from EverlookDB's estimate ("~1:42", FlightData.lua), and where there
 -- is none it counts up ("0:35 (first time)"). Hidden on the ground. The destination comes from a hook on
 -- TakeTaxiNode; the start and the landing from UnitOnTaxi, polled only while a flight is picked or under way.
@@ -231,6 +231,62 @@ local function hopsTo(map, slot)
 	return path
 end
 
+-- How long a flight to `slot` on the open flight map takes: your own average for that route, else EverlookDB's
+-- estimate. Returns secs, "yours"|"estimate", flights; nil for where you stand or an unknown route.
+function M.SlotTime(slot)
+	slot = ns.Num(slot)
+	if not slot then return nil end
+	local map, cur = M.ReadMap()
+	local dest, from = map[slot], cur and map[cur]
+	if not dest or not dest.name or not from or not from.name or cur == slot then return nil end
+	local cont = from.id and ns.FlightData and ns.FlightData.nodes[from.id] and ns.FlightData.nodes[from.id][2] or M.Continent()
+	local key = M.RouteKey(cont, from.name, dest.name, from.id, dest.id)
+	return M.Expected({ key = key, est = M.Estimate(from.id, dest.id, hopsTo(map, slot)) })
+end
+
+-- The flight map's tooltip for a destination gets a line with the flight time.
+function M.AddTimeLine(tip, slot)
+	if not M.running or not tip then return end
+	local secs, kind, n = M.SlotTime(slot)
+	if not secs then return end
+	local W = 0.9
+	if kind == "yours" then
+		tip:AddDoubleLine("Flight time", M.Format(secs) .. "  (you: " .. n .. (n == 1 and " flight)" or " flights)"), W, W, W, 1, 1, 1)
+	else
+		tip:AddDoubleLine("Flight time", "~" .. M.Format(secs), W, W, W, 1, 1, 1)
+	end
+	if tip.Show then tip:Show() end
+end
+
+-- Hook every destination on the open flight map once: the classic buttons (TaxiButton1..) and, where the client
+-- has it, the newer map's flight point pins. Their own OnEnter builds the tooltip; ours adds the time after it.
+local hookedFrames = setmetatable({}, { __mode = "k" })
+local function hookEnter(frame, slotOf)
+	if not frame or hookedFrames[frame] or not frame.HookScript then return end
+	hookedFrames[frame] = true
+	frame:HookScript("OnEnter", function(self)
+		local tip = GameTooltip
+		if tip and tip.IsOwned and not tip:IsOwned(self) then return end
+		ns.SafeCall(M, M.AddTimeLine, tip, slotOf(self))
+	end)
+end
+
+function M.HookMap()
+	local n = ns.Num(call(NumTaxiNodes)) or 0
+	for i = 1, math.max(n, ns.Num(NUM_TAXI_BUTTONS) or 0) do
+		hookEnter(_G["TaxiButton" .. i], function(b) return b.GetID and b:GetID() end)
+	end
+	local fm = _G.FlightMapFrame
+	if fm and fm.EnumeratePinsByTemplate then
+		local ok, iter = pcall(fm.EnumeratePinsByTemplate, fm, "FlightMap_FlightPointPinTemplate")
+		if ok and iter then
+			for pin in iter do
+				hookEnter(pin, function(p) return p.taxiNodeData and p.taxiNodeData.slotIndex end)
+			end
+		end
+	end
+end
+
 -- TakeTaxiNode(slot) was called: note the route. The flight itself starts when UnitOnTaxi turns true.
 function M.OnTakeTaxi(slot)
 	if not M.running then return end
@@ -382,6 +438,7 @@ function M:Enable()
 	ns.On("PLAYER_CONTROL_LOST", self, check)
 	ns.On("PLAYER_CONTROL_GAINED", self, check)
 	ns.On("PLAYER_ENTERING_WORLD", self, function() M:Resume(); M:Check() end)
+	ns.On("TAXIMAP_OPENED", self, function() ns.SafeCall(M, M.HookMap) end)
 	shownKey = nil
 	-- before the world is in (a /reload), PLAYER_ENTERING_WORLD resumes the flight; checking now would start over
 	if IsLoggedIn and IsLoggedIn() then self:Resume(); self:Check() else self:Render() end
