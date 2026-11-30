@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.1 (2026-11-30)
 - Flight map: hover a destination and the tooltip says how long the flight takes. That's your own time if you've flown it before, otherwise an estimate (~4:12).
 
 ## v0.5.0 (2026-11-26)
