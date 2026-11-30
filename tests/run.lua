@@ -2556,6 +2556,36 @@ step("flight: tooltip says estimate or your flights, lists recent routes", funct
 	check(table.concat(lines, "\n"):find("Not on a flight", 1, true), "on the ground")
 end)
 
+step("flight: the flight map's tooltips say how long each flight takes", function()
+	F.Reset()
+	atStormwind()
+	-- Stormwind > Ironforge was flown in 3:50 above; Sentinel Hill only has the estimate
+	local lines = {}
+	local tip = { AddDoubleLine = function(_, a, b) lines[#lines + 1] = tostring(a) .. " | " .. tostring(b) end, Show = function() end }
+	F.AddTimeLine(tip, 2)
+	eq(lines[1], "Flight time | 3:50  (you: 1 flight)", "your own time")
+	F.AddTimeLine(tip, 3)
+	eq(lines[2], "Flight time | ~" .. F.Format(ns.FlightData.hops[2][4] or F.Estimate(2, 4)), "the estimate")
+	F.AddTimeLine(tip, 1)
+	eq(#lines, 2, "nothing for where you stand")
+	-- the map's buttons: hooked once when the map opens, the line added after the game's own tooltip
+	local saved = { GameTooltip.AddDoubleLine, GameTooltip.IsOwned, GameTooltip.Show }
+	GameTooltip.AddDoubleLine = tip.AddDoubleLine
+	GameTooltip.IsOwned = function() return true end
+	GameTooltip.Show = function() end
+	for i = 1, 3 do
+		local b = CreateFrame("Button", "TaxiButton" .. i, UIParent)
+		b.GetID = function() return i end
+		b:SetScript("OnEnter", function() lines[#lines + 1] = "game tooltip " .. i end)
+	end
+	MOCK.Fire("TAXIMAP_OPENED")
+	MOCK.Fire("TAXIMAP_OPENED")
+	lines = {}
+	TaxiButton2:GetScript("OnEnter")(TaxiButton2)
+	GameTooltip.AddDoubleLine, GameTooltip.IsOwned, GameTooltip.Show = saved[1], saved[2], saved[3]
+	eq(table.concat(lines, " / "), "game tooltip 2 / Flight time | 3:50  (you: 1 flight)", "hooked once, after the game's line")
+end)
+
 step("flight: a route nobody knows counts up (first time); without C_TaxiMap names still work", function()
 	F.Reset()
 	MOCK.taxi = { noC = true, nodes = {
