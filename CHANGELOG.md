@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: flight times on routes with stops along the way. The timer could take the first stop for the landing and remember only the first leg, so a long flight like Stormwind to Light's Hope Chapel showed about half its real time. Routes that remembered a wrong time are corrected or learned again.
+
 ## v0.5.2 (2026-12-06)
 
 - Fixed: an open window could sometimes stop movement and key bindings from working.
