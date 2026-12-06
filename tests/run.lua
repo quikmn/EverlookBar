@@ -2465,6 +2465,10 @@ end
 local function land()
 	MOCK.onTaxi = false
 	MOCK.Fire("PLAYER_CONTROL_GAINED")
+	-- the flight counts as landed after LAND_GRACE on the ground; its time still ends at touchdown
+	local t = MOCK.time
+	tickFor(F.LAND_GRACE + 0.5)
+	MOCK.time = t
 end
 local function fly(slot, secs) takeOff(slot); tickFor(secs); land() end
 
@@ -2488,6 +2492,61 @@ step("flight: running average, outliers left out, a changed route taken after tw
 	for _ = 1, 30 do F.Learn(big, 100) end
 	F.Learn(big, 130)
 	eq(big.avg, 103, "after ten flights a new one counts a tenth")
+end)
+
+step("flight: one bad first flight gives way to one that agrees with the estimate", function()
+	local r = { n = 0 }
+	check(F.Learn(r, 259, 568), "first flight learned even if far off")
+	check(F.Learn(r, 564, 568), "the next one agrees with the estimate: it replaces the bad one"); eq(r.avg, 564); eq(r.n, 1)
+	check(F.Learn(r, 560, 568), "then averages as usual"); eq(r.n, 2)
+	local ok = { n = 0 }
+	F.Learn(ok, 300, 568); F.Learn(ok, 310, 568)
+	check(not F.Learn(ok, 564, 568), "two flights that agree are trusted over the estimate")
+end)
+
+step("flight: a single flight far from the estimate isn't trusted; two are", function()
+	local all = ns:ModuleDB("flight").routes
+	all["id:2>67"] = { n = 1, avg = 259 }
+	local secs, kind = F.Expected({ key = "id:2>67", est = 568 })
+	eq(secs, 568); eq(kind, "estimate")
+	all["id:2>67"] = { n = 2, avg = 259 }
+	secs, kind = F.Expected({ key = "id:2>67", est = 568 })
+	eq(secs, 259); eq(kind, "yours")
+	all["id:2>67"] = { n = 1, avg = 540 }
+	secs, kind = F.Expected({ key = "id:2>67", est = 568 })
+	eq(secs, 540); eq(kind, "yours", "one flight close to the estimate is yours")
+	all["id:2>67"] = nil
+end)
+
+step("flight: routes that learned only their first hop are repaired once", function()
+	local all = {
+		a = { n = 1, avg = 258.7, est = 568, alt = 564.0 },  -- a full flight was noted as an outlier: it takes over
+		b = { n = 1, avg = 104, est = 349 },                 -- nothing better: learned again
+		c = { n = 3, avg = 506, est = 518 },                 -- fine: kept
+		d = { n = 2, avg = 113, est = 106 },
+	}
+	eq(F.RepairSplit(all), 2)
+	eq(all.a.avg, 564.0); eq(all.a.n, 1); eq(all.a.real, 564); eq(all.a.off, -4); check(all.a.alt == nil)
+	check(all.b == nil, "dropped"); eq(all.c.avg, 506); eq(all.d.avg, 113)
+end)
+
+step("flight: a stop on the way is not the landing", function()
+	F.Reset(); ns:ModuleDB("flight").routes = {}
+	atStormwind()
+	takeOff(2)
+	tickFor(100)
+	MOCK.onTaxi = false; MOCK.Fire("PLAYER_CONTROL_GAINED") -- the game says "not on a taxi" at a stop
+	tickFor(1)
+	MOCK.onTaxi = true; MOCK.Fire("PLAYER_CONTROL_LOST")
+	tickFor(1)
+	check(not flightObj().ebarHidden, "still flying")
+	check(ns:ModuleDB("flight").routes["id:2>6"] == nil, "nothing learned at the stop")
+	tickFor(128)
+	land()
+	local r = ns:ModuleDB("flight").routes["id:2>6"]
+	check(r and r.n == 1, "learned once, at the real landing")
+	eq(r.real, 230, "the whole flight, stop included")
+	check(flightObj().ebarHidden == true, "hidden after landing")
 end)
 
 step("flight: estimates from the data: one hop, the hops the game flies, the shortest way", function()

@@ -15,6 +15,9 @@ local M = ns:NewModule({
 
 M.MIN, M.MAX = 5, 3600 -- a flight shorter or longer than this (seconds) is never learned
 M.PENDING = 15          -- seconds after picking a destination for the flight to start
+-- seconds on the ground before a flight counts as landed: at each stop on a flight with several hops the game
+-- says "not on a taxi" for a moment, and taking that for the landing learned the first hop as the whole route
+M.LAND_GRACE = 3
 M.RECENT = 5            -- routes listed in the tooltip
 
 local obj
@@ -56,13 +59,20 @@ end
 -- Further than this from a route's average and a flight is an outlier (a disconnect, a stop on the way).
 function M.Tolerance(avg) return math.max(20, avg * 0.35) end
 
+local function near(a, b) return a and b and math.abs(a - b) <= M.Tolerance(b) end
+
 -- Take one flight's time into a route's running average. Returns true when it was taken. Two outliers in a row
--- that agree with each other mean the route itself changed: they become the new average.
-function M.Learn(r, secs)
+-- that agree with each other mean the route itself changed: they become the new average. With only one flight
+-- behind the average, a flight that agrees with EverlookDB's estimate `est` while the average doesn't replaces it.
+function M.Learn(r, secs, est)
 	secs = tonumber(secs)
 	if not secs or secs < M.MIN or secs > M.MAX then return false end
 	local n = tonumber(r.n) or 0
 	if n == 0 or not r.avg then
+		r.avg, r.n, r.alt = secs, 1, nil
+		return true
+	end
+	if n == 1 and est and near(secs, est) and not near(r.avg, est) and not near(secs, r.avg) then
 		r.avg, r.n, r.alt = secs, 1, nil
 		return true
 	end
@@ -123,9 +133,11 @@ function M.Estimate(fromID, toID, path)
 end
 
 -- The time to count down from: your own average, else the estimate. Returns secs, "yours"|"estimate", flights.
+-- A single flight of yours that is far from the estimate isn't trusted until a second one agrees with it.
 function M.Expected(f)
 	local r = f and f.key and routes()[f.key]
-	if r and (tonumber(r.n) or 0) > 0 and r.avg then return r.avg, "yours", r.n end
+	local n = r and tonumber(r.n) or 0
+	if n > 0 and r.avg and (n > 1 or not f.est or near(r.avg, f.est)) then return r.avg, "yours", n end
 	if f and f.est then return f.est, "estimate", 0 end
 	return nil
 end
@@ -316,7 +328,7 @@ function M:Land(secs)
 	if f.key and not f.resumed and not f.unknown then
 		local all = routes()
 		local r = all[f.key] or { n = 0 }
-		if M.Learn(r, secs) then
+		if M.Learn(r, secs, f.est) then
 			r.from, r.to, r.fromID, r.toID, r.cont = f.from, f.to, f.fromID, f.toID, f.cont
 			r.est = f.est
 			r.real = floor(secs + 0.5)                       -- the last real time
@@ -356,16 +368,22 @@ end
 function M:Check()
 	local now = GetTime()
 	local air = onTaxi()
-	if air and not flight then
+	if air and flight then
+		flight.groundAt = nil -- only a stop on the way: still the same flight
+	elseif air then
 		if pending and now - pending.at <= M.PENDING then flight = pending else flight = { unknown = true } end
 		pending = nil
 		flight.start = now
 		local c = { startedAt = time() }
 		for _, k in ipairs(SAVE) do c[k] = flight[k] end
 		ns:ModuleDB("flight").current = c
-	elseif not air and flight then
-		self:Land(now - flight.start)
-	elseif pending and now - pending.at > M.PENDING then
+	elseif flight then
+		-- landed once it stays on the ground for LAND_GRACE, or at once when the next flight is already picked;
+		-- the flight's time runs to the moment it touched down
+		flight.groundAt = flight.groundAt or now
+		if pending or now - flight.groundAt >= M.LAND_GRACE then self:Land(flight.groundAt - flight.start) end
+	end
+	if not flight and pending and now - pending.at > M.PENDING then
 		pending = nil -- picked but never took off (no money, closed the map...)
 	end
 	self.task:SetActive(flight ~= nil or pending ~= nil)
@@ -423,6 +441,27 @@ function M.Tooltip(tip)
 	ns.TipHint(tip, "Times come from your own flights. Until you've flown a route, it counts down from an estimate (~).")
 end
 
+-- Once: routes that learned only their first hop (a stop on the way taken for the landing, before 0.5.3) are far
+-- shorter than the estimate. A later full flight noted as an outlier takes over; else the route is learned again.
+function M.RepairSplit(all)
+	local fixed = 0
+	for key, r in pairs(all) do
+		local est, avg = type(r) == "table" and tonumber(r.est), type(r) == "table" and tonumber(r.avg)
+		if est and avg and avg < est - M.Tolerance(est) then
+			local alt = tonumber(r.alt)
+			if alt and near(alt, est) then
+				r.avg, r.n, r.alt = alt, 1, nil
+				r.real = floor(alt + 0.5)
+				r.off = r.real - est
+			else
+				all[key] = nil
+			end
+			fixed = fixed + 1
+		end
+	end
+	return fixed
+end
+
 function M:Enable()
 	obj = ns.Plugin(self, {
 		type = "data source", label = "Flight", text = "", icon = "Interface\\Icons\\Ability_Mount_Gryphon_01",
@@ -430,6 +469,10 @@ function M:Enable()
 	})
 	local mdb = ns:ModuleDB("flight")
 	if type(mdb.routes) ~= "table" then mdb.routes = {} end
+	if not mdb.splitRepaired then
+		M.RepairSplit(mdb.routes)
+		mdb.splitRepaired = true
+	end
 	if not M.hooked and type(TakeTaxiNode) == "function" and hooksecurefunc then
 		M.hooked = pcall(hooksecurefunc, "TakeTaxiNode", function(slot) ns.SafeCall(M, M.OnTakeTaxi, slot) end)
 	end
