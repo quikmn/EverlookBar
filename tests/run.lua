@@ -2720,6 +2720,147 @@ end)
 ------------------------------------------------------------------------
 -- Cost
 ------------------------------------------------------------------------
+------------------------------------------------------------------------
+-- Boats and zeppelins
+------------------------------------------------------------------------
+local B = ns.modules.boats
+local function boatObj() return ldb:GetDataObjectByName("EverlookBar_Boats") end
+local SENT = {}
+MOCK.server0 = 1800000000
+GetServerTime = function() return math.floor(MOCK.server0 + MOCK.time) end
+UnitPosition = function() if MOCK.pos then return MOCK.pos[1], MOCK.pos[2], 0, MOCK.pos[3] end end
+GetUnitSpeed = function() return MOCK.speed or 0 end
+IsFalling = function() return false end
+IsInGuild = function() return true end
+IsInGroup = function() return false end
+IsInRaid = function() return false end
+UnitName = UnitName or function() return "Me" end
+Ambiguate = Ambiguate or function(n) return (n:gsub("%-.*", "")) end
+C_ChatInfo = C_ChatInfo or {}
+C_ChatInfo.RegisterAddonMessagePrefix = function() return true end
+C_ChatInfo.SendAddonMessage = function(prefix, msg, chan) SENT[#SENT + 1] = { prefix, msg, chan } end
+local function ship(key) return B.byKey[key] end
+local function stopOf(t, dock) for i, s in ipairs(t.stops) do if s.dock == dock then return s, i end end end
+
+step("boats: the timetable maths", function()
+	local t = ship("176231") -- Menethil - Theramore
+	local s = stopOf(t, "Menethil")
+	local here, secs = B.State(t, s, s.arrive + 10)
+	check(here and math.abs(secs - 50) < 0.01, "at the dock 10 s after arriving: leaves in 50")
+	here, secs = B.State(t, s, s.arrive - 30)
+	check(not here and math.abs(secs - 30) < 0.01, "30 s before arriving")
+	check(math.abs(B.LeavesIn(t, s, s.arrive - 30) - 90) < 0.01, "leaves 90 s from then")
+	-- after it left, the next arrival is a whole loop later
+	here, secs = B.State(t, s, s.depart + 1)
+	check(not here and math.abs(secs - (t.period - 61)) < 0.01, "just left: back in a loop minus the wait")
+	-- the Feathermoon Ferry waits across the end of its loop
+	local f = ship("177233")
+	local fm = stopOf(f, "Feathermoon")
+	check(fm, "Feathermoon stop")
+	here, secs = B.State(f, fm, 5)
+	check(here and math.abs(secs - (fm.depart - 5)) < 0.01, "at Feathermoon just after the loop starts over: " .. tostring(secs))
+	here = B.State(f, fm, f.period - 5)
+	check(here, "at Feathermoon just before the loop ends")
+	eq(B.Format(65), "1:05", "format")
+	for _, x in ipairs(ns.BoatData) do
+		check(x.period > 200 and x.period < 400 and #x.stops >= 2, "sane: " .. x.key)
+		for _, st in ipairs(x.stops) do check(st.arrive >= 0 and st.arrive < x.period and st.depart >= 0 and st.depart < x.period, "in loop: " .. x.key .. " " .. st.dock) end
+	end
+end)
+
+step("boats: hidden away from docks; near one, untimed, then timed by a ride", function()
+	MOCK.time = MOCK.time + 10 -- past the flight tests' rewinds
+	MOCK.pos = { 5000, 5000, 0 }
+	tickFor(2)
+	check(boatObj().ebarHidden == true, "hidden away from docks")
+	local t = ship("176231")
+	local s = stopOf(t, "Menethil")
+	MOCK.pos = { s.wy + 300, s.wx, s.inst }
+	tickFor(2)
+	check(boatObj().ebarHidden ~= true, "shown near Menethil")
+	check(boatObj().text:find("not timed", 1, true), "not timed yet: " .. tostring(boatObj().text))
+	-- board the Theramore boat and stand still at the dock
+	MOCK.pos = { s.wy + 5, s.wx + 5, s.inst }
+	tickFor(3)
+	check(not B.Riding(), "standing on the boat at the dock")
+	-- it leaves: 1 yard/s/s
+	local start = B.Now()
+	local y0 = MOCK.pos[1]
+	for i = 1, 12 do
+		MOCK.time = MOCK.time + 0.25; MOCK.pos[1] = y0 + 0.5 * (i * 0.25) ^ 2; ns.Tick()
+	end
+	check(B.Riding(), "riding")
+	local rec = ns:ModuleDB("boats").seen["176231"]
+	check(rec, "timed by the departure")
+	local p = B.Phase(t, start)
+	check(math.abs(p - s.depart) < 1.5, "it left when it started moving: phase " .. tostring(p) .. " vs " .. s.depart)
+	check(#SENT > 0 and SENT[#SENT][2]:find("^S:176231:") and SENT[#SENT][3] == "GUILD", "shared with the guild")
+	-- the Bravery (next to it) is not timed by this
+	check(ns:ModuleDB("boats").seen["176310"] == nil, "the boat next to it is not timed")
+	B.ResetRide()
+	MOCK.pos = { s.wy + 300, s.wx, s.inst }
+	tickFor(2)
+	check(boatObj().text:find("Theramore", 1, true), "bar: " .. tostring(boatObj().text))
+end)
+
+step("boats: an arrival times it too; walking on board doesn't", function()
+	local t = ship("176310") -- the Bravery
+	local s = stopOf(t, "Auberdine")
+	ns:ModuleDB("boats").seen["176310"] = nil
+	B.ResetRide()
+	-- under way, far out
+	MOCK.pos = { s.wy + 350, s.wx, s.inst }
+	tickFor(0.5)
+	for i = 1, 160 do MOCK.time = MOCK.time + 0.25; MOCK.pos[1] = s.wy + 350 - i * 2; ns.Tick() end
+	check(B.Riding(), "aboard while it moves")
+	-- walking: no conclusions
+	MOCK.speed = 7
+	MOCK.time = MOCK.time + 0.25; ns.Tick(); MOCK.time = MOCK.time + 0.25; ns.Tick()
+	MOCK.speed = 0
+	local arrived = B.Now()
+	tickFor(1)
+	local rec = ns:ModuleDB("boats").seen["176310"]
+	check(rec, "timed by the arrival")
+	check(math.abs(B.Phase(t, arrived) - s.arrive) < 1.5, "phase at the arrival")
+	B.ResetRide()
+end)
+
+step("boats: sightings from others: newer wins, odd ones are left out, a login is answered", function()
+	local now = B.Now()
+	local db = ns:ModuleDB("boats").seen
+	db["20808"] = nil
+	B:OnMessage("EBarBoat", "S:20808:" .. string.format("%.2f", now - 100) .. ":" .. math.floor(now - 50), "Guildie-Realm", now)
+	check(db["20808"] and db["20808"].from == "Guildie", "taken from a guildmate")
+	B:OnMessage("EBarBoat", "S:20808:" .. (now - 999) .. ":" .. math.floor(now - 5000), "Other", now)
+	check(math.abs(db["20808"].t0 - (now - 100)) < 0.1, "an older one doesn't replace it")
+	B:OnMessage("EBarBoat", "S:99999:1:" .. math.floor(now), "Other", now)
+	check(db["99999"] == nil, "unknown ship left out")
+	B:OnMessage("EBarBoat", "S:20808:1:" .. math.floor(now + 9999), "Other", now)
+	check(math.abs(db["20808"].t0 - (now - 100)) < 0.1, "from the future: left out")
+	B:OnMessage("EBarBoat", "S:20808:1:" .. math.floor(now), "Me", now)
+	check(math.abs(db["20808"].t0 - (now - 100)) < 0.1, "our own echo left out")
+	local n = #SENT
+	B:OnMessage("EBarBoat", "Q", "Newbie", now)
+	tickFor(10)
+	check(#SENT > n, "answered a login")
+	local ok = false
+	for i = n + 1, #SENT do if SENT[i][2]:find("^S:176231:") then ok = true end end
+	check(ok, "with our own sightings")
+	-- the tooltip names who timed it
+	local lines = {}
+	local tip = { AddLine = function(_, a) lines[#lines + 1] = a end, AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. " | " .. b end }
+	db["176310"] = nil
+	local s = stopOf(ship("176231"), "Menethil")
+	MOCK.pos = { s.wy + 300, s.wx, s.inst }
+	tickFor(1.25)
+	B.Tooltip(tip)
+	local all = table.concat(lines, "\n")
+	check(all:find("Menethil » Theramore", 1, true) and all:find("by you", 1, true), all)
+	check(all:find("Menethil » Auberdine", 1, true) and all:find("Not timed yet", 1, true), "the Bravery: not timed: " .. all)
+	MOCK.pos = nil
+	tickFor(1.25)
+end)
+
 step("cost: idle ticks make no garbage; time per tick", function()
 	for _ = 1, 20 do MOCK.time = MOCK.time + 1; ns.Tick() end -- settle
 	collectgarbage("collect")
