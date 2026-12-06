@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New: boats and zeppelins. Near a dock, the bar shows when the next boat or zeppelin leaves (Theramore 0:45, green while it's at the dock), and its tooltip lists every ship from there: at the dock and leaving in..., or on its way and arriving in..., plus the trip time. Ships keep a fixed timetable, so one ride times them: stand still on board as it leaves or docks. What you time is shared with your guild and group, and theirs with you. Hidden away from docks.
+
 ## v0.5.3 (2026-12-06)
 
 - Fixed: flight times on routes with stops along the way. The timer could take the first stop for the landing and remember only the first leg, so a long flight like Stormwind to Light's Hope Chapel showed about half its real time. Routes that remembered a wrong time are corrected or learned again.
