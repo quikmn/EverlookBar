@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.6.0 (2026-12-06)
 
 - New: boats and zeppelins. Near a dock, the bar shows when the next boat or zeppelin leaves (Theramore 0:45, green while it's at the dock), and its tooltip lists every ship from there: at the dock and leaving in..., or on its way and arriving in..., plus the trip time. Ships keep a fixed timetable, so one ride times them: stand still on board as it leaves or docks. What you time is shared with your guild and group, and theirs with you. Hidden away from docks.
 
