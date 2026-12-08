@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.8.0 (2026-12-08)
 
 - Every window has the same slim title bar: drag it to move the window; close sits on the right. The plugin guide window is a little shorter.
 
