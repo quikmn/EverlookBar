@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.8.4 (2026-12-08)
 - Windows no longer jump when you drag them: the settings window, the guide and the Done box follow your mouse and stay where you put them.
 
 ## v0.8.3 (2026-12-08)
