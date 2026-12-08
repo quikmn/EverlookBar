@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.8.3 (2026-12-08)
 - Unlock to move: the Done box says "Esc: done", the same words as in every EverlookDB addon.
 
 ## v0.8.2 (2026-12-08)
