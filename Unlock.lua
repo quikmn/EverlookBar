@@ -320,6 +320,16 @@ function Unlock:StopPluginDrag(rec)
 	if bar then ns.Host:Place(rec.key, bar, lane, group, index) end
 end
 
+-- A plugin drag that ends without a drop (edit mode ended under it): the plugin stays where it was.
+function Unlock:CancelPluginDrag()
+	if not ghost then return end
+	ghost:SetScript("OnUpdate", nil)
+	ghost:Hide()
+	local rec = ghost.rec
+	ghost.rec = nil
+	if rec and rec.button then rec.button:SetAlpha(1) end
+end
+
 ------------------------------------------------------------------------
 -- The control: Done and Reset positions with one line of help, in the middle of the minimap (it stays there when
 -- the minimap moves or changes size, and it is never at a screen edge, where the bars are). Without a minimap of
@@ -461,7 +471,9 @@ function Unlock:Stop()
 	self.active = false
 	if grid then grid:Hide() end
 	if panel and panel:IsShown() then panel:Hide() end
-	if ghost then ghost:SetScript("OnUpdate", nil); ghost:Hide() end
+	-- something still held by the mouse (Escape or combat in the middle of a drag) is let go and stays where it was
+	self:CancelPluginDrag()
+	for _, f in ipairs(ns.Bars and ns.Bars.frames or {}) do f:StopMovingOrSizing() end
 	for _, m in pairs(self.movers) do
 		m.dragging = false
 		m:SetScript("OnUpdate", nil)
