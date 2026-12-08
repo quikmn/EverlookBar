@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Unlock to move: the Done box says "Esc: done", the same words as in every EverlookDB addon.
+
 ## v0.8.2 (2026-12-08)
 - Unlock to move: ending it (Done, Escape or combat) while you still hold a bar or a plugin with the mouse lets go of it and leaves it where it was.
 - Minimap page: an addon button you set to "Leave alone" stays in the list with "Collect again", so you can take it back.

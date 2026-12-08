@@ -1112,6 +1112,16 @@ step("minimap: no moving in combat, says why; combat locks it", function()
 	check(not mm.holder.__moving, "drag dropped when combat starts")
 	check(not mm.unlocked and not ov:IsShown(), "locked for combat")
 	check(not ns.Unlock.panel:IsShown(), "the control is gone")
+	-- without a minimap of ours the control sits mid-screen and says what Escape does, in the family's words
+	local mmMod = ns.modules.minimap
+	local wasUnlocked = mmMod and mmMod.unlocked
+	if mmMod then mmMod.unlocked = false end
+	ns.Unlock.panel:Show()
+	ns.Unlock:PlacePanel()
+	eq(ns.Unlock.panel.size:GetText(), "Esc: done", "the Escape hint")
+	ns.Unlock.active = false
+	ns.Unlock.panel:Hide()
+	if mmMod then mmMod.unlocked = wasUnlocked end
 	local n = 0
 	for _, l in ipairs(MOCK.log) do if l:find("locked for combat", 1, true) then n = n + 1 end end
 	eq(n, 1, "told once")
