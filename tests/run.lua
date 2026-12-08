@@ -2083,6 +2083,71 @@ step("unlock mode: refused in combat, drag plugin onto a bar", function()
 	check(not ns.Unlock.active, "combat locks")
 end)
 
+step("unlock mode ended in the middle of a drag: nothing stays half-moved", function()
+	MOCK.combat = false
+	local rec = ns.Host.plugins.Other_Plugin
+	local before = ns.db.placement.Other_Plugin
+	local bar, lane, group = before.bar, before.lane, before.group
+	-- a plugin held by the mouse when Escape (or combat) ends edit mode
+	ns.Unlock:Start()
+	rec.button.__scripts.OnDragStart(rec.button)
+	eq(rec.button:GetAlpha(), 0.35, "the plugin is lifted")
+	ns.Unlock:Stop()
+	eq(rec.button:GetAlpha(), 1, "the plugin is solid again")
+	MOCK.cursorX, MOCK.cursorY = 100, 1075
+	rec.button.__scripts.OnDragStop(rec.button) -- the mouse button comes up after the mode ended
+	local p = ns.db.placement.Other_Plugin
+	check(p.bar == bar and p.lane == lane and p.group == group, "and it stays where it was")
+	-- the next drag works as before
+	ns.Unlock:Start()
+	rec.button.__scripts.OnDragStart(rec.button)
+	MOCK.cursorX, MOCK.cursorY = 1800, 1075
+	rec.button.__scripts.OnDragStop(rec.button)
+	eq(rec.button:GetAlpha(), 1, "a full drag ends solid")
+	-- a bar held by the mouse when combat ends edit mode
+	local f = ns.Bars.frames[1]
+	local edge = ns.db.bars[1].edge
+	f.__scripts.OnDragStart(f)
+	check(f.__moving, "the bar follows the mouse")
+	MOCK.Fire("PLAYER_REGEN_DISABLED")
+	check(not ns.Unlock.active, "combat ends edit mode")
+	check(not f.__moving, "the bar is let go")
+	f.__scripts.OnDragStop(f)
+	eq(ns.db.bars[1].edge, edge, "and it is on its own edge still")
+end)
+
+step("minimap buttons: Leave alone can be taken back on the page", function()
+	local mm = ns.modules.minimap
+	local db = ns:ModuleDB("minimap")
+	local keep = {}
+	for k, v in pairs(db.ignore) do keep[k] = v end
+	for k in pairs(db.ignore) do db.ignore[k] = nil end
+	db.ignore.SomeAddonMinimapButton = true
+	local rows = ns.Options.ButtonRows()
+	eq(rows[#rows], "SomeAddonMinimapButton", "a button left alone is listed by name, after the ones held")
+	for i = 1, #mm:Held() do check(rows[i] == mm:Held()[i], "the held buttons come first") end
+	ns.app:ShowSection("minimap")
+	flush()
+	-- find the row and press its button
+	local pressed
+	local function walk(fr)
+		if pressed or type(fr) ~= "table" or not fr.GetChildren then return end
+		if fr.item == "SomeAddonMinimapButton" then
+			for _, c in ipairs({ fr:GetChildren() }) do
+				if c.GetText and c:GetText() == "Collect again" then c.__scripts.OnClick(c, "LeftButton"); pressed = true; return end
+			end
+		end
+		for _, c in ipairs({ fr:GetChildren() }) do walk(c) end
+	end
+	walk(ns.app.window)
+	check(pressed, "the row has a Collect again button")
+	eq(db.ignore.SomeAddonMinimapButton, nil, "it is not left alone any more")
+	eq(_G.SomeAddonMinimapButton:GetParent(), mm.drawer, "and it is back in the drawer")
+	for k, v in pairs(keep) do db.ignore[k] = v end
+	mm:ReleaseButtons("SomeAddonMinimapButton")
+	slash("")
+end)
+
 step("API: version, settings from another addon, placement", function()
 	local API = EverlookBar.API
 	check(API.GetVersion() >= 1, "version")

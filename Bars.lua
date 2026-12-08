@@ -36,7 +36,8 @@ local function newBar(i)
 	f:SetScript("OnDragStart", function(self) if ns.Unlock and ns.Unlock.active then self:StartMoving() end end)
 	f:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
-		if not (ns.Unlock and ns.Unlock.active) then return end
+		-- edit mode ended while the bar was held: it goes back where it was
+		if not (ns.Unlock and ns.Unlock.active) then Bars:LayoutAll() return end
 		local x, y = ns.Num(self:GetLeft()) or 0, ns.Num(self:GetBottom()) or 0
 		local w, h = ns.Num(self:GetWidth()) or 0, ns.Num(self:GetHeight()) or 0
 		if ns.db.snap then x, y = L.Snap(x, ns.db.grid), L.Snap(y, ns.db.grid) end

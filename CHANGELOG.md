@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Unlock to move: ending it (Done, Escape or combat) while you still hold a bar or a plugin with the mouse lets go of it and leaves it where it was.
+- Minimap page: an addon button you set to "Leave alone" stays in the list with "Collect again", so you can take it back.
+
 ## v0.8.1 (2026-12-08)
 - A picture at the top of the Bars page and of its page in the EverlookDB window (/edb): a watchtower with its beacon lit.
 

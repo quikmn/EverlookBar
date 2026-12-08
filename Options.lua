@@ -792,6 +792,16 @@ local function pieceRow(stack, e)
 end
 O.PieceRow = pieceRow
 
+-- The rows of the addon-buttons list: every button held, then the names of those left alone (sorted).
+function O.ButtonRows()
+	local out, names = {}, {}
+	for _, b in ipairs(mm:Held()) do out[#out + 1] = b end
+	for n, on in pairs(ns:ModuleDB("minimap").ignore or {}) do if on then names[#names + 1] = n end end
+	table.sort(names)
+	for _, n in ipairs(names) do out[#out + 1] = n end
+	return out
+end
+
 app:Section("minimap", "Minimap", function(stack)
 	UI.Header(stack, "Minimap", "Move and shape the minimap, and choose what sits around it.")
 	-- the page's one gold button, and Reset positions beside it (the row is the "minimap.unlocked" setting to the
@@ -858,11 +868,20 @@ app:Section("minimap", "Minimap", function(stack)
 		empty = "No addon buttons held.",
 		rowHeight = 26,
 		titleWidth = 300,
-		items = function() return mm:Held() end,
-		title = function(b) return (b.GetName and b:GetName()) or "(unnamed)" end,
-		buttons = { { label = "Leave alone", width = 100, onClick = function(b)
-			local n = b.GetName and b:GetName()
-			if n then ns:ModuleDB("minimap").ignore[n] = true; mm:ReleaseButtons(n); app:Refresh() end
+		-- the buttons held (frames), then the ones left alone (their names), so "Leave alone" can be taken back
+		items = function() return O.ButtonRows() end,
+		title = function(b) return type(b) == "string" and b or (b.GetName and b:GetName()) or "(unnamed)" end,
+		detail = function(b) return type(b) == "string" and "left alone" or "" end,
+		buttons = { { label = function(b) return type(b) == "string" and "Collect again" or "Leave alone" end, width = 110, onClick = function(b)
+			local db = ns:ModuleDB("minimap")
+			if type(b) == "string" then
+				db.ignore[b] = nil
+				mm:ApplyAll()
+			else
+				local n = b.GetName and b:GetName()
+				if n then db.ignore[n] = true; db.grab[n] = nil; mm:ReleaseButtons(n) end
+			end
+			app:Refresh()
 		end } },
 	})
 end)
