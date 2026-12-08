@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- A picture at the top of the Bars page and of its page in the EverlookDB window (/edb): a watchtower with its beacon lit.
+
 ## v0.8.0 (2026-12-08)
 
 - Every window has the same slim title bar: drag it to move the window; close sits on the right. The plugin guide window is a little shorter.
