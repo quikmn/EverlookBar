@@ -342,6 +342,9 @@ local HELP = "Drag bars to an edge or anywhere, plugins between bars, the minima
 	.. "A piece sticks to the minimap's edge; hold Shift to put it anywhere. Mouse wheel over the minimap: its size. "
 	.. "Done or Escape ends it."
 
+-- Not UI.ModePanel: this control has to fit inside the minimap (172 wide, scaled down on a small map, so the pieces
+-- on the map's edge stay free; ModePanel is 220 or wider with its own row layout), dragging it drags the minimap, and
+-- it carries Reset positions and the map's size. Same parts and wording otherwise: one Done button, "Esc: done".
 local function makePanel()
 	if panel then return end
 	local T = ns.Theme
@@ -427,7 +430,7 @@ function Unlock:PlacePanel()
 	else
 		panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 		panel.hint:SetText(HINT_BARS)
-		panel.size:SetText("Escape ends it too")
+		panel.size:SetText("Esc: done") -- the family's wording (UI.ModePanel's hint)
 		panel.reset:Hide()
 		panel.done:ClearAllPoints()
 		panel.done:SetPoint("BOTTOM", 0, 23)
