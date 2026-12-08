@@ -1724,6 +1724,8 @@ step("Build your own: the search finds the guide button; it shows the guide and 
 	local w = ns.Guide.window
 	check(w and w:IsShown(), "link window shown")
 	check(w:IsMovable() and w:GetScript("OnDragStart"), "the window can be moved")
+	check(w.titleBar and w.titleBar.title:GetText() == "Build your own plugin", "the window has the title bar with its name")
+	check(w.eluiClose and w.eluiClose:GetParent() == w.titleBar, "close sits in the title bar")
 	eq(w.guide:GetText(), "https://everlookdb.com/ebar/plugins", "guide address")
 	check(w.ai:GetText():find("https://everlookdb.com/ebar/plugins.md", 1, true), "AI line names the brief")
 	w.guide:SetText("typed over")
