@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.7.0 (2026-12-08)
 
 - Has its own page in the EverlookDB window (/edb): how many bars and plugins you have, every settings page and Unlock to move in one click.
 
