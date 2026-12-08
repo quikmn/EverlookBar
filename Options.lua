@@ -904,3 +904,34 @@ function O:PluginsChanged()
 end
 function O:Refresh() app:Refresh() end
 function O:Open(id) app:Open(id) end
+
+------------------------------------------------------------------------
+-- Bar's page in the EverlookDB window (/edb): bars and plugins at a glance, the settings pages in one click
+------------------------------------------------------------------------
+function O.HomePage()
+	return {
+		addon = ADDON,
+		status = function()
+			if not (ns.db and ns.Host and ns.Host.order) then return nil end
+			local nBars, nPlugins = #ns.db.bars, 0
+			for _, name in ipairs(ns.Host.order) do
+				if ns.Host:Wanted(name) then nPlugins = nPlugins + 1 end
+			end
+			return ("%d %s, %d %s"):format(nBars, nBars == 1 and "bar" or "bars", nPlugins, nPlugins == 1 and "plugin" or "plugins")
+		end,
+		rows = {
+			{ label = "Bars", icon = "bars", desc = "Where each bar sits, its size and look. Add a bar here.", onClick = function() app:Open("bars") end },
+			{ label = "Plugins", icon = "puzzle", desc = "Which plugins show on which bar.", onClick = function() app:Open("plugins") end },
+			{ label = "Built-in", icon = "list", desc = "XP, gold, bags, boats, the flight timer and the other built-in plugins, and their settings.", onClick = function() app:Open("modules") end },
+			{ label = "Minimap", icon = "map", desc = "The clean minimap and the drawer for addon buttons.", onClick = function() app:Open("minimap") end },
+			{ label = "General", icon = "gear", desc = "Fonts, colours and the rest.", onClick = function() app:Open("general") end },
+		},
+		primary = {
+			label = function() return ns.Unlock and ns.Unlock.active and "Done moving" or "Unlock to move" end,
+			onClick = function() ns.Unlock:Toggle() end,
+		},
+		open = function() app:Open() end,
+		settings = function() app:Open("general") end,
+	}
+end
+if UI.RegisterHomePage then UI.RegisterHomePage(O.HomePage()) end

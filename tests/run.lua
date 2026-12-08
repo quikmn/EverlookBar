@@ -2890,5 +2890,34 @@ step("cost: idle ticks make no garbage; time per tick", function()
 	print(string.format("         = %.4f ms per frame at 60 fps (ticks run 10 times a second)", perTick * 10 / 60))
 end)
 
+step("EverlookDB home page: bars and plugins, the settings pages, Unlock to move", function()
+	local UI = LibStub("EverlookUI-1")
+	local page = UI.homePages and UI.homePages[ADDON]
+	check(page, "no home page registered for " .. ADDON)
+	local labels = {}
+	for _, r in ipairs(page.rows) do labels[#labels + 1] = r.label end
+	eq(table.concat(labels, ","), "Bars,Plugins,Built-in,Minimap,General", "rows")
+	local status = page.status()
+	check(type(status) == "string" and status:match("^%d+ bars?, %d+ plugins?$"), "status: " .. tostring(status))
+	check(status:find("^" .. #ns.db.bars .. " bar"), "bar count in " .. status)
+	local app = ns.app
+	app:Close()
+	page.rows[3].onClick()
+	check(app:IsShown() and app.current == "modules", "Built-in row should open the built-in page, got " .. tostring(app.current))
+	page.rows[4].onClick()
+	eq(app.current, "minimap", "Minimap row page")
+	app:Close()
+	check(not ns.Unlock.active, "starts locked")
+	eq(page.primary.label(), "Unlock to move", "gold button")
+	page.primary.onClick()
+	check(ns.Unlock.active, "gold button starts moving")
+	eq(page.primary.label(), "Done moving", "gold button while moving")
+	page.primary.onClick()
+	check(not ns.Unlock.active, "gold button again ends moving")
+	page.settings()
+	eq(app.current, "general", "Settings opens General")
+	app:Close()
+end)
+
 print(string.format("\n%d passed, %d failed", passes, #failures))
 return #failures
