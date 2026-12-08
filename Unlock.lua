@@ -351,7 +351,6 @@ local function makePanel()
 	panel = CreateFrame("Frame", ns.PREFIX .. "UnlockPanel", UIParent)
 	panel.eluiTheme = T
 	panel:SetSize(172, 78) -- narrower than the map, so the pieces on its left and right edge stay free
-	panel:SetClampedToScreen(true)
 	panel:SetFrameStrata("FULLSCREEN_DIALOG")
 	panel:SetFrameLevel(5)
 	panel:EnableMouse(true)
@@ -362,7 +361,7 @@ local function makePanel()
 			local mm = minimapModule()
 			if mm then mm:StartDrag() end
 		else
-			self:StartMoving()
+			LibStub("EverlookUI-1").StartMove(self) -- the family's own mover (EverlookUI 30), never the game's
 		end
 	end)
 	panel:SetScript("OnDragStop", function(self)
@@ -370,7 +369,7 @@ local function makePanel()
 			local mm = ns.modules.minimap
 			if mm then mm:StopDrag() end
 		else
-			self:StopMovingOrSizing()
+			LibStub("EverlookUI-1").StopMove(self)
 		end
 	end)
 	U.Solid(panel, "BACKGROUND", T.bg[1], T.bg[2], T.bg[3], 0.96):SetAllPoints()
