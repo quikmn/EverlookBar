@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Every window has the same slim title bar: drag it to move the window; close sits on the right. The plugin guide window is a little shorter.
+
 ## v0.7.0 (2026-12-08)
 
 - Has its own page in the EverlookDB window (/edb): how many bars and plugins you have, every settings page and Unlock to move in one click.
