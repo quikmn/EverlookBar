@@ -11,6 +11,7 @@ ns.editBar = 1 -- the bar the Bars and Plugins pages edit; "/ebar bar 2" or "/eb
 local app = UI:NewApp({
 	name = ns.NAME,
 	addon = ADDON,
+	banner = "Interface\\AddOns\\" .. ADDON .. "\\Media\\BarBanner", -- the night picture on top of the first page and on its /edb page
 	slash = ns.SLASH,
 	aliases = { "/everlookbar" },
 	frameName = ns.PREFIX,
