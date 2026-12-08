@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.8.1 (2026-12-08)
 - A picture at the top of the Bars page and of its page in the EverlookDB window (/edb): a watchtower with its beacon lit.
 
 ## v0.8.0 (2026-12-08)
