@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9.1 (2026-12-12)
 - Big map: your arrow and your group's dots stay their normal size; the map grows instead of everything on it. The map is bigger too.
 
 ## v0.9.0 (2026-12-12)
