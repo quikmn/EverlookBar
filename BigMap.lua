@@ -8,7 +8,7 @@ local ADDON, ns = ...
 local B = {}
 ns.BigMap = B
 
-local SIZE = 520 -- the big map's side, in UI units
+local SIZE = 700 -- the big map's side, in UI units (fits a 1080p screen with room to spare)
 local saved -- how the minimap was before: parent, points, scale, zoom, strata, level
 
 local function setting() return ns:ModuleDB("minimap").bigMapOnM ~= false end
@@ -69,17 +69,20 @@ function B.Open()
 	local points = {}
 	for i = 1, Minimap:GetNumPoints() do points[i] = { Minimap:GetPoint(i) } end
 	saved = { parent = Minimap:GetParent(), points = points, scale = Minimap:GetScale(), zoom = Minimap:GetZoom(),
-		strata = Minimap:GetFrameStrata(), level = Minimap:GetFrameLevel() }
+		strata = Minimap:GetFrameStrata(), level = Minimap:GetFrameLevel(), w = Minimap:GetWidth(), h = Minimap:GetHeight() }
 	ns.bigMapOpen = true -- the clean minimap leaves it alone meanwhile
 	f:Show()
-	local w = ns.Num and ns.Num(Minimap:GetWidth()) or Minimap:GetWidth() or 140
 	Minimap:SetParent(f.area)
 	Minimap:SetFrameStrata("DIALOG")
 	Minimap:SetFrameLevel(f:GetFrameLevel() + 2)
 	Minimap:ClearAllPoints()
 	Minimap:SetPoint("CENTER", f.area, "CENTER", 0, 0)
-	Minimap:SetScale(SIZE / math.max(w, 1))
-	Minimap:SetZoom(0) -- the widest view
+	-- bigger, not scaled up: the map grows, the arrow and the group's dots keep their normal size
+	Minimap:SetScale(1)
+	Minimap:SetSize(SIZE, SIZE)
+	-- the widest view; a zoom step makes the game redraw the map at its new size
+	pcall(Minimap.SetZoom, Minimap, 1)
+	pcall(Minimap.SetZoom, Minimap, 0)
 end
 
 function B.Close()
@@ -90,6 +93,7 @@ function B.Close()
 	local function back()
 		Minimap:SetParent(s.parent)
 		Minimap:SetScale(s.scale or 1)
+		if s.w and s.h then Minimap:SetSize(s.w, s.h) end
 		Minimap:SetFrameStrata(s.strata or "LOW")
 		Minimap:SetFrameLevel(s.level or 2)
 		Minimap:ClearAllPoints()
