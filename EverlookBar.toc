@@ -36,6 +36,7 @@ Modules\Clock.lua
 Modules\Calendar.lua
 Modules\Tracking.lua
 Minimap.lua
+BigMap.lua
 Unlock.lua
 PluginDrag.lua
 BagCooldowns.lua
