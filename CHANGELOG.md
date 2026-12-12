@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9.0 (2026-12-12)
 - Big map for dungeons: inside a dungeon the world map has nothing, but the minimap shows you and your group. Press M there and the minimap opens big in the middle of the screen, zoomed out. M, Escape or Close puts it back as it was. Also on a key (Key Bindings > EverlookDB Bar) and /ebar bigmap, anywhere. Switch under Minimap: "M in a dungeon opens a big minimap".
 
 ## v0.8.4 (2026-12-08)
