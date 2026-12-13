@@ -17,7 +17,7 @@ local M = ns:NewModule({
 	desc = "What the minimap tracks (Mailbox, Find Herbs...); click to change it, like the minimap's tracking button.",
 	keywords = { "tracking", "track", "minimap", "mailbox", "trainer", "herbs", "minerals", "treasure", "beasts",
 		"humanoids", "find", "flight master", "innkeeper", "banker", "auctioneer", "repair", "stable" },
-	defaults = { show = "all" }, -- all | first | icon
+	defaults = { show = "word" }, -- word | all | first | icon
 	place = { group = "right", order = 4.5 },
 })
 
@@ -180,6 +180,7 @@ end
 -- What the bar shows. mode: all | first | icon.
 function M.Text(mode)
 	if mode == "icon" then return "" end
+	if mode == "word" then return "Tracking" end
 	if #active == 0 then return "|cff8d94a3Not tracking|r" end
 	local shown = mode == "first" and 1 or M.MAX_IN_TEXT
 	local t = {}
@@ -396,6 +397,8 @@ function M:Update()
 	M.Read()
 	if not obj then return end
 	local db = ns:ModuleDB("tracking")
+	-- 0.9.2: the bar says just "Tracking" (the list was long and pushed the clock around); the old default moves over once
+	if not db.wordDefault then db.wordDefault = true; if db.show == "all" then db.show = "word" end end
 	obj.text = M.Text(db.show)
 	obj.icon = M.Icon()
 	if menu and menu:IsShown() then M.DrawMenu() end

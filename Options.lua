@@ -183,7 +183,7 @@ modSetting("professions", "markCap", { type = "bool", label = "Colour a skill at
 modSetting("professions", "capColor", { type = "color", label = "Colour of a skill at its cap", keywords = { "profession", "trainer", "rank", "cap", "colour", "color" } })
 local TRACK_WORDS = ns.modules.tracking.keywords
 modSetting("tracking", "show", { type = "choice", label = "Tracking text on the bar", width = 300, keywords = TRACK_WORDS, choices = {
-	{ value = "all", text = "What's tracked (Mailbox, Herbs +1)" }, { value = "first", text = "The first one only (Herbs +2)" },
+	{ value = "word", text = "Just the word Tracking" }, { value = "all", text = "What's tracked (Mailbox, Herbs +1)" }, { value = "first", text = "The first one only (Herbs +2)" },
 	{ value = "icon", text = "Only the icon" } },
 	desc = "The icon is always the first tracked type's. Click the plugin to change what the minimap tracks." })
 local REP_WORDS = { "reputation", "rep", "faction", "standing", "exalted", "honored" }
