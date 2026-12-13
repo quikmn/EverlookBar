@@ -234,9 +234,6 @@ mmSetting("shape", { type = "choice", label = "Shape", width = 200, choices = { 
 mmSetting("border", { type = "bool", label = "Thin border" })
 mmSetting("borderColor", { type = "color", label = "Border colour", hasAlpha = true })
 mmSetting("wheelZoom", { type = "bool", label = "Zoom with the mouse wheel" })
-mmSetting("bigMapOnM", { type = "bool", label = "M in a dungeon opens a big minimap with you and your group",
-	keywords = { "dungeon", "instance", "map", "party", "group", "friends", "big" }, disabled = function() return false end, after = function() end })
-app:Command("bigmap", "bigmap", "the minimap made big, with you and your group (also a key binding)", function() ns.BigMap.Toggle() end)
 mmSetting("buttons", { type = "choice", label = "Addon minimap buttons", width = 320, choices = {
 	{ value = "drawer", text = "Collect into one drawer button" }, { value = "hide", text = "Hide them all" },
 	{ value = "leave", text = "Leave them alone" } },
@@ -852,7 +849,7 @@ app:Section("minimap", "Minimap", function(stack)
 	UI.Header(stack, "Size and shape")
 	app:Widget(stack, "minimap.shape"); app:Widget(stack, "minimap.scale")
 	app:Widget(stack, "minimap.border"); app:Widget(stack, "minimap.bordersize"); app:Widget(stack, "minimap.bordercolor")
-	app:Widget(stack, "minimap.wheelzoom"); app:Widget(stack, "minimap.snapedges"); app:Widget(stack, "minimap.bigmaponm")
+	app:Widget(stack, "minimap.wheelzoom"); app:Widget(stack, "minimap.snapedges")
 	UI.Header(stack, "Pieces around the minimap", "Switch one on and it sits on the minimap's edge. To move it: Unlock to move, then drag it.")
 	for _, e in ipairs(mm.ELEMENTS) do pieceRow(stack, e) end
 	UI.Header(stack, "Zone line", "Our own line of text with where you are, instead of the game's zone name.")
