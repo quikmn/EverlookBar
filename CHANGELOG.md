@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9.2 (2026-12-13)
 
 - The tracking plugin on the bar now just says "Tracking"; click it to see and change what the minimap tracks. The old list is still a choice in /ebar.
 
