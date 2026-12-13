@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The tracking plugin on the bar now just says "Tracking"; click it to see and change what the minimap tracks. The old list is still a choice in /ebar.
+
 ## v0.9.1 (2026-12-12)
 - Big map: your arrow and your group's dots stay their normal size; the map grows instead of everything on it. The map is bigger too.
 

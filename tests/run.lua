@@ -2354,9 +2354,13 @@ end)
 step("tracking: text shows what's tracked; first only; icon only", function()
 	MOCK.ResetTracking()
 	local db = trackDB()
-	db.show = "all"
+	db.wordDefault = true
+	db.show = "word"
 	TR:Update()
 	local obj = trackObj()
+	eq(obj.text, "Tracking", "the default: just the word")
+	db.show = "all"
+	TR:Update()
 	eq(obj.text, "Minerals, Mailbox", "all")
 	eq(obj.icon, 136025, "icon of the first active one")
 	MOCK.tracking[5].active = true
