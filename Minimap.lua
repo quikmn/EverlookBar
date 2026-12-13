@@ -23,7 +23,6 @@ local M = ns:NewModule({
 		borderSize = 2,        -- px (1-8)
 		borderColor = { 0, 0, 0, 1 },
 		wheelZoom = true,
-		bigMapOnM = true,     -- M in a dungeon without a map: the big minimap (BigMap.lua)
 		pieceOn = {},          -- [key] = true | false: a piece around the minimap switched on or off (nil = its default)
 		piecePos = {},         -- [key] = { a = degrees, d = px from the edge }: where a moved piece sits (nil = default)
 		-- before the pieces had switches: elements[key] = "show" | "hide" | "move", elementPos[key] = { x, y }

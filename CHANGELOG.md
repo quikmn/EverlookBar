@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The big minimap for dungeons is gone: M in a dungeon does nothing special again, and the minimap stays where you put it.
+
 ## v0.9.2 (2026-12-13)
 
 - The tracking plugin on the bar now just says "Tracking"; click it to see and change what the minimap tracks. The old list is still a choice in /ebar.

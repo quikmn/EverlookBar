@@ -1,5 +1,0 @@
-<Bindings>
-	<Binding name="EVERLOOKBAR_BIGMAP" header="EVERLOOKBAR" category="ADDONS">
-		EverlookBar_BigMapToggle()
-	</Binding>
-</Bindings>
