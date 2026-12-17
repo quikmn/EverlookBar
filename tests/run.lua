@@ -706,6 +706,8 @@ step("Calendar: date maths, events, invites, answering", function()
 	local y, m, d = C.AddDays(2026, 11, 30, 1); eq(y .. "-" .. m .. "-" .. d, "2026-12-1")
 	y, m, d = C.AddDays(2024, 2, 28, 1); eq(m .. "-" .. d, "2-29", "leap year")
 	y, m, d = C.AddDays(2026, 12, 31, 1); eq(y .. "-" .. m .. "-" .. d, "2027-1-1")
+	y, m, d = C.AddDays(2026, 13, 2, 0); eq(y .. "-" .. m .. "-" .. d, "2027-1-2", "month 13 wraps")
+	y, m, d = C.AddDays(2026, 0, 31, 1); eq(y .. "-" .. m .. "-" .. d, "2026-1-1", "month 0 wraps")
 	MOCK.dayEvents["2026-11-30"] = {
 		{ title = "Molten Core", calendarType = "GUILD_EVENT", startTime = { hour = 20, minute = 0 }, endTime = {}, inviteStatus = 0, inviteType = 0 },
 		{ title = S("secret title"), calendarType = "PLAYER", startTime = { hour = 21, minute = 0 }, endTime = {} },
