@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9.4 (2026-12-17)
 
 - Calendar: fixed an error in its tooltip ("attempt to compare nil with number") that could stop the list of coming events.
 
