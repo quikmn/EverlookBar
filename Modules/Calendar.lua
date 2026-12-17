@@ -33,9 +33,15 @@ local function leap(y) return (y % 4 == 0 and y % 100 ~= 0) or y % 400 == 0 end
 local DAYS = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }
 function M.DaysIn(y, m) if m == 2 and leap(y) then return 29 end return DAYS[m] end
 
--- y, m, d plus n days (n >= 0).
+-- y, m, d plus n days (n >= 0). A month outside 1..12 (or not whole) is first brought into range with the year moved
+-- along, so an odd value from the game can never stop the calendar (it once did: "compare nil with number").
 function M.AddDays(y, m, d, n)
-	d = d + n
+	y, m, d = math.floor(y), math.floor(m), math.floor(d + (n or 0))
+	if m < 1 or m > 12 then
+		M.oddMonth = m   -- seen in game: kept for /bar debug
+		y = y + math.floor((m - 1) / 12)
+		m = (m - 1) % 12 + 1
+	end
 	while d > M.DaysIn(y, m) do
 		d = d - M.DaysIn(y, m)
 		m = m + 1
