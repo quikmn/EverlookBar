@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Calendar: fixed an error in its tooltip ("attempt to compare nil with number") that could stop the list of coming events.
+
 ## v0.9.3 (2026-12-13)
 
 - The big minimap for dungeons is gone: M in a dungeon does nothing special again, and the minimap stays where you put it.
