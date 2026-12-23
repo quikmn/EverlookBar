@@ -54,7 +54,7 @@ step("ADDON_LOADED: saved settings, one top bar, built-ins placed", function()
 	MOCK.Fire("ADDON_LOADED", ADDON)
 	check(ns.db.taskbar == nil, "taskbar settings dropped")
 	eq(EverlookBarDB.modules.calendar.style, "full", "old calendar default migrated")
-	eq(EverlookBarDB.version, 5, "settings version")
+	eq(EverlookBarDB.version, 6, "settings version")
 	MOCK.loggedIn = true
 	MOCK.Fire("PLAYER_LOGIN")
 	MOCK.Fire("PLAYER_ENTERING_WORLD")
@@ -3000,6 +3000,160 @@ step("EverlookDB home page: bars and plugins, the settings pages, Unlock to move
 	page.settings()
 	eq(app.current, "general", "Settings opens General")
 	app:Close()
+end)
+
+step("Profession cooldowns: every character's, with the time each is ready, told once", function()
+	local C = ns.modules.cooldowns
+	check(C and C.running, "on by default")
+	local saved = { UnitName = UnitName, GetRealmName = GetRealmName, UnitClass = UnitClass, C_Spell = C_Spell,
+		IsPlayerSpell = IsPlayerSpell, GetItemCount = GetItemCount, C_Container_cd = C_Container.GetItemCooldown,
+		PlaySound = PlaySound, time = time }
+	local now = 1800000000
+	time = function() return now end
+	MOCK.time = 5000
+	local who = "Pizza"
+	UnitName = function() return who end
+	GetRealmName = function() return "PvP" end
+	UnitClass = function() return "Mage", "MAGE" end
+	local cds = {}        -- spellID -> { start, dur }
+	C_Spell = { GetSpellCooldown = function(id) local c = cds[id] or { 0, 0 }; return { startTime = c[1], duration = c[2] } end }
+	IsPlayerSpell = function() return false end
+	local salt = 0
+	GetItemCount = function(id) return id == 15846 and salt or 0 end
+	C_Container.GetItemCooldown = function() return 0, 0, 1 end
+	local sounds = 0
+	PlaySound = function() sounds = sounds + 1 end
+	ns.db.cooldowns = nil
+	local skill0 = C.Skill
+	C.Skill = function() return nil end   -- the skill list unread (tested below)
+
+	C.Scan()
+	eq(#C.Rows(), 0, "nothing known: no rows")
+	check(C.Text(C.Rows()):find("No cooldowns"), "bar text with none")
+	-- Mooncloth crafted: 95 hours from now, the game says so too
+	check(C.Cast(18560), "Mooncloth is tracked")
+	check(not C.Cast(133), "a Fireball is not")
+	cds[18560] = { MOCK.time, 95 * 3600 }
+	C.Scan()
+	local rows = C.Rows()
+	eq(#rows, 1, "one row")
+	eq(rows[1].ready, now + 95 * 3600, "ready time")
+	eq(C.Text(rows), "Mooncloth 3d 23h", "bar text")
+	-- an alt with a Salt Shaker in its bags, ready
+	who = "Miy"
+	UnitClass = function() return "Hunter", "HUNTER" end
+	cds = {}
+	salt = 1
+	C.Scan()
+	rows = C.Rows()
+	eq(#rows, 2, "two characters")
+	check(rows[1].cd.name == "Salt Shaker" and rows[1].isReady and rows[1].mine, "the ready one first")
+	eq(C.Text(rows), "|cff62cf881 ready|r", "bar counts the ready ones")
+	-- login line: what is ready; then nothing again until something else comes ready
+	MOCK.log = {}
+	eq(C.Remind(true), 1, "login names the ready one")
+	check(logHas("Salt Shaker"), "chat line names it")
+	eq(C.Remind(false), 0, "not twice")
+	-- Mooncloth on Pizza runs out: told once
+	now = now + 95 * 3600 + 5
+	MOCK.log = {}
+	eq(C.Remind(false), 1, "Mooncloth ready is told")
+	check(logHas("Mooncloth is ready on"), "its line: " .. lastLog())
+	eq(C.Remind(false), 0, "once")
+	check(sounds >= 2, "with a sound")
+	-- Pizza logs in: the game says no cooldown now; the saved end stays (not told again)
+	who = "Pizza"
+	salt = 0
+	C.Scan()
+	eq(C.Remind(false), 0, "not told again after the scan")
+	-- elemental transmutes only with the setting
+	who = "Miy"
+	C.Cast(17559)
+	local function has(name) for _, r in ipairs(C.Rows()) do if r.cd.name == name then return true end end return false end
+	check(not has("Transmute: Air to Fire"), "elemental hidden by default")
+	ns:ModuleDB("cooldowns").elemental = true
+	check(has("Transmute: Air to Fire"), "shown with the setting")
+	ns:ModuleDB("cooldowns").elemental = false
+	-- a cooldown from before this session: its start comes in the future (the 2^32 ms wrap); 2 days 6 hours left
+	local left = C.Left(MOCK.time + C.WRAP - (3 * 86400 - 54 * 3600), 3 * 86400)
+	check(math.abs(left - 54 * 3600) < 1, "wrapped start: 54 hours left, got " .. tostring(left))
+	eq(C.Left(MOCK.time - 3600, 7200), 3600, "an ordinary start")
+	-- Legionite shares Arcanite's cooldown: on cooldown is not known; the Alchemy window takes it off
+	who = "Bulba"
+	cds = { [17187] = { MOCK.time, 3600 }, [1317279] = { MOCK.time, 3600 } }
+	C.Scan()
+	check(not C.Me().cds.spell1317279, "a shared cooldown doesn't make Legionite known")
+	C.Me().cds.spell1317279 = { ready = now + 3600 }   -- saved by the old version
+	local T0 = C_TradeSkillUI
+	C_TradeSkillUI = { GetAllRecipeIDs = function() return { 17187, 11479 } end,
+		GetBaseProfessionInfo = function() return { professionID = 171 } end, GetRecipeCooldown = function() return 3600 end }
+	C.ScanWindow()
+	C_TradeSkillUI = T0
+	check(C.Me().cds.spell17187 and not C.Me().cds.spell1317279, "the window: Arcanite yes, Legionite gone")
+	-- the window lists unlearned recipes too: not learned is taken off
+	C_TradeSkillUI = { GetAllRecipeIDs = function() return { 17187 } end,
+		GetBaseProfessionInfo = function() return { professionID = 171 } end, GetRecipeCooldown = function() return 0 end,
+		GetRecipeInfo = function() return { learned = false } end }
+	C.ScanWindow()
+	C_TradeSkillUI = T0
+	check(not C.Me().cds.spell17187, "an unlearned Arcanite in the window is not tracked")
+	-- Alchemy below 275: no Arcanite, even saved before or known as a spell
+	C.Me().cds.spell17187 = { ready = 0 }
+	local function listed(key) for _, r in ipairs(C.Rows()) do if r.mine and r.cd.key == key then return true end end end
+	check(not listed("spell17187"), "an unconfirmed saved entry is not listed")
+	local P = ns.modules.professions
+	local pRead, pRow = P.Read, P.Row
+	C.Skill = skill0
+	P.Read = function() return { { id = 171, rank = 210 } } end
+	P.Row = function(id) if id == 171 then return { id = 171, rank = 210 } end end
+	eq(C.Skill(171), 210, "the skill from the Professions module")
+	eq(C.Skill(197), 0, "a profession the character doesn't have")
+	IsPlayerSpell = function(id) return id == 17187 end
+	C.Scan()
+	check(not C.Me().cds.spell17187, "Alchemy 210: Arcanite taken off")
+	P.Row = function(id) if id == 171 then return { id = 171, rank = 290 } end end
+	C.Scan()
+	check(C.Me().cds.spell17187, "Alchemy 290: Arcanite kept")
+	check(listed("spell17187"), "known and the skill: listed")
+	P.Read, P.Row = pRead, pRow
+	C.Skill = function() return nil end
+	IsPlayerSpell = function() return false end
+	C.Me().cds.spell17187 = nil
+	cds = {}
+	-- words
+	eq(C.LeftText(90061), "1d 1h", "days"); eq(C.LeftText(3720), "1h 2m", "hours"); eq(C.LeftText(30), "<1m", "seconds")
+	check(C.AtText(now + 3600, now):find("%d%d:%d%d"), "a clock time")
+	check(C.AtText(now + 2 * 86400, now):match("^%a%a%a %d"), "a weekday: " .. C.AtText(now + 2 * 86400, now))
+	-- the tooltip
+	local tip = { lines = {} }
+	function tip:AddLine(t) self.lines[#self.lines + 1] = t end
+	function tip:AddDoubleLine(a, b) self.lines[#self.lines + 1] = a .. " | " .. b end
+	C.Tooltip(tip)
+	local all = table.concat(tip.lines, "\n")
+	check(all:find("Salt Shaker") and all:find("Mooncloth"), "tooltip lists both: " .. all)
+	check(all:find("Miy", 1, true) and all:find("Pizza", 1, true), "a header per character")
+	-- an alt saved by the first build: times 49.7 days late, nothing confirmed. Repaired, not listed, named as unchecked.
+	ns.db.cooldowns["Druidy-PvP"] = { name = "Druidy", seen = now - 100,
+		cds = { spell17187 = { ready = now + 3600 + math.floor(C.WRAP) }, item15846 = { ready = now + 7200 + math.floor(C.WRAP) } } }
+	local rowsB = C.Rows()
+	local b = ns.db.cooldowns["Druidy-PvP"].cds
+	check(math.abs(b.spell17187.ready - (now + 3600)) <= 1 and math.abs(b.item15846.ready - (now + 7200)) <= 1,
+		"wrapped end times repaired: " .. b.spell17187.ready - now)
+	local listedB = false
+	for _, r in ipairs(rowsB) do if r.charKey == "Druidy-PvP" then listedB = true end end
+	check(not listedB, "unconfirmed: not listed")
+	local un = C.Unchecked()
+	local found = false; for _, c in ipairs(un) do if c.name == "Druidy" then found = true end end; check(found, "named as not checked yet")
+	tip.lines = {}
+	C.Tooltip(tip)
+	check(table.concat(tip.lines, "\n"):find("Not checked yet: .*Druidy"), "the tooltip says so")
+	local _, nMiy = all:gsub("Miy", "")
+	eq(nMiy, 1, "each character named once")
+	ns.db.cooldowns = nil
+	C.Skill = skill0
+	UnitName, GetRealmName, UnitClass, C_Spell, IsPlayerSpell, GetItemCount = saved.UnitName, saved.GetRealmName,
+		saved.UnitClass, saved.C_Spell, saved.IsPlayerSpell, saved.GetItemCount
+	C_Container.GetItemCooldown, PlaySound, time = saved.C_Container_cd, saved.PlaySound, saved.time
 end)
 
 print(string.format("\n%d passed, %d failed", passes, #failures))

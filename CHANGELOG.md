@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.0 (2026-12-20)
+
+- New plugin: Profession cooldowns. Mooncloth, Transmute: Arcanite and Legionite, and the Salt Shaker on all your characters, with the time each one is ready ("2d 4h (Tue 21:30)"). The bar shows how many are ready, else the next one. Each character adds its own when it logs in, crafts one, opens its profession or carries a Salt Shaker.
+- A chat line and a sound when one is ready, on whichever character you play; on login, a line with everything that is ready. The elemental transmutes are a setting (off by default).
+- The tooltip lists each character under its name in its class colour, with an icon per cooldown, "Ready now" in green or the time it is ready ("Thu 17:11 (in 3d 20h)").
+- A recipe is listed only when the character can craft it: a recipe the profession window shows as not learned, or one above the character's skill (Arcanite needs Alchemy 275, Mooncloth Tailoring 250), is left out.
+- Only cooldowns a character is known to have are listed: learned (the profession window or the spell book), the skill for it, crafted, or a Salt Shaker in the bags. Ones saved without that are hidden until that character confirms them.
+- The tooltip names characters whose cooldowns aren't checked yet ("Not checked yet: Bulbasaur"), so you know to log in on them once. End times saved about 50 days too late by the first build are put right.
+
 ## v0.9.4 (2026-12-17)
 
 - Calendar: fixed an error in its tooltip ("attempt to compare nil with number") that could stop the list of coming events.

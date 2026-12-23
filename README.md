@@ -35,6 +35,8 @@ spacing. Side bars stack their plugins. Plugins sit in left, centre and right gr
 - **Mail**: new mail or not, with the senders.
 - **Bags**: free and total slots; profession bags apart.
 - **Quest log**: quests in your log out of the most you can have (38/45); yellow when nearly full, red when full.
+- **Profession cooldowns**: Mooncloth, Transmute: Arcanite and Legionite, and the Salt Shaker on every character,
+  with the time each is ready; a chat line and a sound when one is. Elemental transmutes are a setting.
 - **Gold**: with this session's change in the tooltip.
 - **Calendar**: the date or today's next event, pending invites, the coming week in the tooltip; answer invites with
   a right-click.

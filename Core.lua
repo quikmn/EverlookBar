@@ -366,7 +366,11 @@ local function migrate(db)
 		-- 2026-11-26: the flight timer is placed once for players who had a layout (it hides on the ground)
 		ns.newModules.flight = true
 	end
-	db.version = 5
+	if v < 6 and db.seenLayout then
+		-- 2026-12-20: profession cooldowns is placed once for players who had a layout
+		ns.newModules.cooldowns = true
+	end
+	db.version = 6
 end
 ns.Migrate = migrate -- tests
 
