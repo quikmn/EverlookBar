@@ -13,6 +13,7 @@ Every LibDataBroker plugin from any addon can go on a bar. Built in, each one sw
 - Location: zone, subzone and coordinates.
 - Flight timer: on a flight path, where you're going and the time left. Learns each route from your own flights; counts down from an estimate (~) until then. Hidden on the ground.
 - Durability: your most worn item; every slot in the tooltip.
+- Profession cooldowns: Mooncloth, Transmute: Arcanite and Legionite, and the Salt Shaker on every character, with the time each is ready.
 - Mail, Bags (profession bags apart), Quest log (38/45), Gold with this session's change, Calendar with invites, Clock.
 
 ### Clean minimap
