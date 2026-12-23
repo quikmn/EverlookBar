@@ -2301,6 +2301,38 @@ step("secure clicks: bags, calendar and clock; every secure plugin is covered wh
 	end
 end)
 
+step("Location: the map opens through the game's zone text button, else through the game's own call", function()
+	local SC = ns.SecureClick
+	local savedZone = MinimapCluster.ZoneTextButton
+	local zoneText = CreateFrame("Button", nil, MinimapCluster)
+	MinimapCluster.ZoneTextButton = zoneText
+	WorldMapFrame = CreateFrame("Frame", "WorldMapFrame"); WorldMapFrame:Hide()
+	local opened, toggled = 0, 0
+	C_Map.OpenWorldMap = function() opened = opened + 1; WorldMapFrame:Show() end
+	ToggleWorldMap = function() toggled = toggled + 1; WorldMapFrame:SetShown(not WorldMapFrame:IsShown()) end
+	local b = ns.Host.plugins.EverlookBar_Location.button
+	b.__left, b.__bottom, b.__w, b.__h = 100, 1050, 50, 22
+	b:GetScript("OnEnter")(b)
+	local c = SC:Frame()
+	eq(c:GetAttribute("type1"), "click", "secure click")
+	eq(c:GetAttribute("clickbutton1"), zoneText, "on the zone text above the minimap")
+	-- the game's button opened the map: nothing more runs from here
+	c.__scripts.PreClick(c, "LeftButton"); WorldMapFrame:Show(); c.__scripts.PostClick(c, "LeftButton"); flush()
+	eq(opened + toggled, 0, "the map is not opened a second time")
+	WorldMapFrame:Hide()
+	-- it changed nothing: the game's own function opens it
+	c.__scripts.PreClick(c, "LeftButton"); c.__scripts.PostClick(c, "LeftButton"); flush()
+	eq(opened, 1, "C_Map.OpenWorldMap"); eq(toggled, 0, "not the map frame's own code")
+	-- open with the quest log beside it: the game's button goes to the full map, which must not be closed from here
+	c.__scripts.PreClick(c, "LeftButton"); c.__scripts.PostClick(c, "LeftButton"); flush()
+	eq(opened + toggled, 1, "an open map is left to the game's button"); check(WorldMapFrame:IsShown(), "still open")
+	c.__scripts.OnLeave(c); b:GetScript("OnLeave")(b)
+	-- an open map closes; a client without that function toggles
+	b:GetScript("OnClick")(b, "LeftButton")
+	eq(toggled, 1, "closed"); check(not WorldMapFrame:IsShown(), "map closed")
+	MinimapCluster.ZoneTextButton, C_Map.OpenWorldMap, ToggleWorldMap, WorldMapFrame = savedZone, nil, nil, nil
+end)
+
 step("a third-party plugin's text with line breaks stays on one line", function()
 	local obj = LibStub("LibDataBroker-1.1"):NewDataObject("Multi_Line", { type = "data source", text = "a\nb\r\nc" })
 	ns.Host:Place("Multi_Line", 1, 1, "left"); flush()

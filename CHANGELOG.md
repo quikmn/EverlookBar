@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Location: a click opens the world map through the game's own button (the zone text above the minimap), so the map keeps working in combat. Opened from the addon, its pins could be blocked in the next fight.
+- Tracking: a newly learned tracking spell is picked up from the event this version of the game sends.
+
 ## v0.10.0 (2026-12-20)
 
 - New plugin: Profession cooldowns. Mooncloth, Transmute: Arcanite and Legionite, and the Salt Shaker on all your characters, with the time each one is ready ("2d 4h (Tue 21:30)"). The bar shows how many are ready, else the next one. Each character adds its own when it logs in, crafts one, opens its profession or carries a Salt Shaker.

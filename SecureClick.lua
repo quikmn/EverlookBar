@@ -115,6 +115,7 @@ local function make()
 	end)
 	-- A plugin may say whether its panel is open (ebarOpened). Then the state before the click is noted, and if the
 	-- game's button changed nothing (a client whose micro button doesn't open it), the plugin's own click runs.
+	-- ebarStaysOpen: the game's button may leave an open panel open, so only a panel that stayed closed counts.
 	c:SetScript("PreClick", function(self)
 		local b = self.owner
 		local obj = b and b.rec and b.rec.obj
@@ -132,7 +133,7 @@ local function make()
 		if mouse == "LeftButton" and self:GetAttribute("type1") then
 			local obj = b.rec and b.rec.obj
 			local was = self.before
-			if was ~= nil and obj and type(obj.ebarOpened) == "function" then
+			if was ~= nil and obj and type(obj.ebarOpened) == "function" and not (was and obj.ebarStaysOpen) then
 				C_Timer.After(0.15, function()
 					local ok, open = pcall(obj.ebarOpened)
 					if ok and (open and true or false) == was and not InCombatLockdown() then

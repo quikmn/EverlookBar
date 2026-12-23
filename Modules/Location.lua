@@ -108,10 +108,22 @@ function M:Enable()
 	obj = ns.Plugin(self, {
 		type = "data source", label = "Location", text = "", icon = "Interface\\Icons\\INV_Misc_Map_01",
 		OnTooltipShow = function(tip) M.Tooltip(tip) end,
-		ebarSecure = ns.SecureClick.ClickOf("WorldMapMicroButton"), -- secure when the game has the micro button
+		-- The map opens through the game's own button (secure; SecureClick.lua): the zone text above the minimap, which
+		-- also works while hidden, else the micro button of older clients. Opened from addon code the map stays
+		-- tainted, and its pins are blocked in the next fight ("tried to call the protected function
+		-- 'Frame:SetPassThroughButtons()'").
+		ebarSecure = function()
+			local zoneText = MinimapCluster and MinimapCluster.ZoneTextButton
+			if type(zoneText) == "table" and zoneText.Click then return { type = "click", clickbutton = zoneText } end
+			return ns.SecureClick.ClickOf("WorldMapMicroButton")()
+		end,
+		ebarOpened = function() return WorldMapFrame ~= nil and WorldMapFrame:IsShown() end,
+		ebarStaysOpen = true, -- with the quest log beside it, the game's button goes to the full map instead of closing
 		OnClick = ns.SecureClick.Fallback(function(_, button)
 			if button == "LeftButton" then
-				if ToggleWorldMap then ToggleWorldMap()
+				-- the game's own C function opens the map without running its code from here
+				if C_Map and C_Map.OpenWorldMap and WorldMapFrame and not WorldMapFrame:IsShown() then C_Map.OpenWorldMap()
+				elseif ToggleWorldMap then ToggleWorldMap()
 				elseif WorldMapFrame then WorldMapFrame:SetShown(not WorldMapFrame:IsShown()) end
 			end
 		end),

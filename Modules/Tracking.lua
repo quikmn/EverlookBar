@@ -446,7 +446,7 @@ function M:Enable()
 		OnClick = function(frame, mouse) M.Click(frame, mouse) end,
 	})
 	local function update() ns.Soon(M.Update, M) end
-	for _, e in ipairs({ "MINIMAP_UPDATE_TRACKING", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "SKILL_LINES_CHANGED",
+	for _, e in ipairs({ "MINIMAP_UPDATE_TRACKING", "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "SKILL_LINES_CHANGED",
 		"PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
 		ns.On(e, self, update)
 	end
