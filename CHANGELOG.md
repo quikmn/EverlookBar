@@ -5,6 +5,7 @@
 - Profession cooldowns: characters on your other WoW accounts are listed too, from the copy the EverlookDB App makes of each account's cooldowns. WoW lets an addon read only its own account's saved data.
 - Each of them shows how old its copy is ("other account, saved 3 h ago"). The copy is made when that account logs out or reloads, so it is only as fresh as that. Their ready ones count on the bar ("2 ready") and get the chat line, once.
 - A click still opens only this character's professions. The characters this account saved itself always use their own data.
+- Restart the game after this update (it adds a file). Until you do, the list is as before.
 
 ## v0.10.2 (2027-01-01)
 
