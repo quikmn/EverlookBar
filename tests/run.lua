@@ -3147,6 +3147,50 @@ step("Profession cooldowns: every character's, with the time each is ready, told
 	C.Scan()
 	check(C.Me().cds.spell17187, "Alchemy 290: Arcanite kept")
 	check(listed("spell17187"), "known and the skill: listed")
+	-- Tailoring 232 (WoW Forever teaches Mooncloth at 230): a craft is listed at once and stays through every scan
+	who = "Who"
+	P.Read = function() return { { id = 197, rank = 232 }, { id = 171, rank = 290 } } end
+	P.Row = function(id) if id == 197 then return { id = 197, rank = 232 } elseif id == 171 then return { id = 171, rank = 290 } end end
+	IsPlayerSpell = function() return false end
+	cds = {}
+	check(C.Cast(18560), "Mooncloth crafted")
+	check(listed("spell18560"), "listed the moment it is crafted")
+	cds[18560] = { MOCK.time, 95 * 3600 }
+	C.Scan()
+	check(listed("spell18560"), "Tailoring 232: still listed after the scan")
+	eq(C.Me().cds.spell18560.ready, now + 95 * 3600, "its ready time")
+	C_TradeSkillUI = { GetAllRecipeIDs = function() return { 18560 } end,
+		GetBaseProfessionInfo = function() return { professionID = 197 } end, GetRecipeCooldown = function() return 95 * 3600 end }
+	C.ScanWindow()
+	C_TradeSkillUI = T0
+	check(listed("spell18560"), "the Tailoring window keeps it")
+	-- a confirmed one is never taken off by a skill number, even a wrong one
+	P.Row = function(id) if id == 197 then return { id = 197, rank = 200 } end end
+	C.Scan()
+	check(listed("spell18560"), "crafted: kept even below the skill in our list")
+	-- taken off by the old version: its own running cooldown brings it back on the next scan
+	P.Row = function(id) if id == 197 then return { id = 197, rank = 232 } end end
+	C.Me().cds.spell18560 = nil
+	C.Scan()
+	check(listed("spell18560"), "a running Mooncloth cooldown: known again")
+	-- no Tailoring: a running cooldown doesn't list it
+	who = "Nope"
+	P.Row = function() return nil end
+	C.Scan()
+	check(not listed("spell18560"), "no Tailoring: not listed")
+	-- the Salt Shaker used: caught from its spell at once, WoW Forever's 71 hours
+	who = "Salty"
+	cds = {}
+	check(C.Cast(19566), "the Salt Shaker's spell is tracked")
+	eq(C.Me().cds.item15846.ready, now + 71 * 3600, "Salt Shaker: 71 hours")
+	check(listed("item15846"), "listed at once")
+	-- WoW Forever's own daily tradeskill spells
+	check(C.Cast(1225469) and listed("spell1225469"), "Dedicated Study crafted: listed")
+	eq(C.Me().cds.spell1225469.ready, now + 23 * 3600, "Dedicated Study: 23 hours")
+	check(C.Cast(1225470) and listed("spell1225470"), "Essence of Innovation: listed")
+	check(not C.Click(), "a click with nothing ready does nothing")
+	for _, k in ipairs({ "Who-PvP", "Nope-PvP", "Salty-PvP" }) do ns.db.cooldowns[k] = nil end
+	who = "Bulba"
 	P.Read, P.Row = pRead, pRow
 	C.Skill = function() return nil end
 	IsPlayerSpell = function() return false end

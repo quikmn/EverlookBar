@@ -1,5 +1,6 @@
 -- EverlookDB Bar: profession cooldowns. Every character's long crafting cooldowns in one place: Mooncloth, Transmute:
--- Arcanite (and Legionite), the Salt Shaker, and if you like the elemental transmutes. Each character saves its own
+-- Arcanite (and Legionite), the Salt Shaker, WoW Forever's Dedicated Study and Essence of Innovation, and if you like
+-- the elemental transmutes. Each character saves its own
 -- when it logs in, crafts one or opens its profession; the tooltip lists them all, with the exact time each one is
 -- ready. When one comes ready (on this character or an alt) a chat line and a sound say so, once; on login a line
 -- lists what is ready.
@@ -10,7 +11,7 @@ local U = ns.Util
 
 local M = ns:NewModule({
 	id = "cooldowns", title = "Profession cooldowns", ldbName = ns.PREFIX .. "_Cooldowns",
-	desc = "Mooncloth, transmutes and the Salt Shaker on all your characters: when each one is ready, with a reminder.",
+	desc = "Mooncloth, transmutes, the Salt Shaker and Dedicated Study on all your characters: when each one is ready, with a reminder.",
 	defaults = { alert = true, sound = true, elemental = false, hideWhenNone = false },
 	place = { group = "right", order = 3 },
 })
@@ -19,12 +20,19 @@ local M = ns:NewModule({
 -- prof: the skill line (opens it on a click). hours: the cooldown when the game doesn't say (WoW Forever's own).
 -- skill: the profession skill the recipe needs (below it the character can't craft it: not listed).
 -- elemental: only with the setting "elemental transmutes".
+-- own: the cooldown belongs to this recipe alone (no shared category), so a running one proves it was crafted.
+-- spell (items): the spell the item casts when used, to catch the use the moment it happens.
+-- Skills and lengths are WoW Forever's (everlookdb.com spell data: skillrank, cooldown_ms): Mooncloth is learned at
+-- 230 there, not 250.
 local I = "Interface\\Icons\\"
 M.LIST = {
-	{ kind = "spell", id = 18560, name = "Mooncloth", prof = 197, skill = 250, hours = 95, icon = I .. "INV_Fabric_Moonrag_01" },
+	{ kind = "spell", id = 18560, name = "Mooncloth", prof = 197, skill = 230, hours = 95, own = true, icon = I .. "INV_Fabric_Moonrag_01" },
 	{ kind = "spell", id = 17187, name = "Transmute: Arcanite", prof = 171, skill = 275, hours = 47, icon = I .. "INV_Misc_StoneTablet_05" },
-	{ kind = "spell", id = 1317279, name = "Transmute: Legionite", prof = 171, hours = 47, icon = I .. "INV_Misc_StoneTablet_05" },
-	{ kind = "item", id = 15846, name = "Salt Shaker", prof = 165, hours = 72, icon = I .. "INV_Egg_05" },
+	{ kind = "spell", id = 1317279, name = "Transmute: Legionite", prof = 171, skill = 275, hours = 47, icon = I .. "INV_Misc_StoneTablet_05" },
+	{ kind = "item", id = 15846, spell = 19566, name = "Salt Shaker", prof = 165, hours = 71, icon = I .. "INV_Egg_05" },
+	-- WoW Forever's own daily tradeskill spells (any profession)
+	{ kind = "spell", id = 1225469, name = "Dedicated Study", hours = 23, own = true, icon = 133740 },
+	{ kind = "spell", id = 1225470, name = "Essence of Innovation", hours = 23, own = true, icon = 321487 },
 	{ kind = "spell", id = 17559, name = "Transmute: Air to Fire", prof = 171, skill = 275, hours = 23, elemental = true },
 	{ kind = "spell", id = 17560, name = "Transmute: Fire to Earth", prof = 171, skill = 275, hours = 23, elemental = true },
 	{ kind = "spell", id = 17561, name = "Transmute: Earth to Water", prof = 171, skill = 275, hours = 23, elemental = true },
@@ -38,8 +46,9 @@ local BY_SPELL, BY_KEY = {}, {}
 for _, c in ipairs(M.LIST) do
 	c.key = c.kind .. c.id
 	BY_KEY[c.key] = c
-	if c.kind == "spell" then BY_SPELL[c.id] = c end
+	if c.kind == "spell" then BY_SPELL[c.id] = c elseif c.spell then BY_SPELL[c.spell] = c end
 end
+M.BY_SPELL = BY_SPELL
 M.BY_KEY = BY_KEY
 
 local obj
@@ -181,11 +190,15 @@ function M.Scan()
 			-- (a cooldown alone says nothing: Arcanite and Legionite share one, known or not)
 			local known = knowsSpell(cd.id) or nil
 			local allows = skillAllows(cd)
-			if allows == false then known = false
-			-- saved before and the skill for it: still known (most recipes aren't in the spell book here)
-			elseif allows == true and c.cds[cd.key] then known = true end
+			local e = c.cds[cd.key]
 			local left = spellCd(cd.id)
-			if known ~= nil or c.cds[cd.key] then M.Set(c, cd, known, left) end
+			-- confirmed (crafted, or in the profession window): a skill number never takes it off
+			if allows == false and not (e and e.ok) then known = false
+			-- saved before and the skill for it: still known (most recipes aren't in the spell book here)
+			elseif allows == true and e then known = true
+			-- its own cooldown running: crafted, so known
+			elseif cd.own and allows ~= false and left and left > 0 then known = true end
+			if known ~= nil or e then M.Set(c, cd, known, left) end
 		end
 	end
 end
@@ -219,7 +232,8 @@ function M.ScanWindow()
 			end
 			for _, id in ipairs(ids) do
 				local cd = BY_SPELL[ns.Num(id) or -1]
-				if cd and (not learned(id) or skillAllows(cd) == false) then
+				-- learned in the window is the game's own word: no skill number overrides it
+				if cd and not learned(id) then
 					c.cds[cd.key] = nil
 				elseif cd then
 					local left
@@ -237,7 +251,7 @@ function M.ScanWindow()
 			local link = ns.Str(GetTradeSkillRecipeLink(i))
 			local id = link and tonumber(link:match("enchant:(%d+)") or link:match("spell:(%d+)"))
 			local cd = id and BY_SPELL[id]
-			if cd and skillAllows(cd) ~= false then
+			if cd then
 				local left = GetTradeSkillCooldown and ns.Num(GetTradeSkillCooldown(i)) or 0
 				M.Set(c, cd, true, left or 0)
 			end
@@ -463,7 +477,7 @@ end
 -- A click: the profession of the first cooldown ready on this character.
 function M.Click()
 	for _, r in ipairs(M.Rows()) do
-		if r.mine and r.isReady and r.cd.kind == "spell" then
+		if r.mine and r.isReady and r.cd.kind == "spell" and r.cd.prof then
 			local T = C_TradeSkillUI
 			if T and T.OpenTradeSkill then
 				T.OpenTradeSkill(r.cd.prof)

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.1 (2027-01-01)
+
+- Profession cooldowns: Mooncloth now shows for every tailor who can make it. WoW Forever teaches it at Tailoring 230, but the list asked for 250, so a Mooncloth made at 230 to 249 was taken off again a second after the craft.
+- A cooldown shows the moment you craft it or use the Salt Shaker, on any character. Once crafted or seen in the profession window, a skill number no longer takes it off.
+- A Mooncloth cooldown that was taken off comes back on that character's next login while it is still running. If it doesn't, open Tailoring once on that character.
+- New: WoW Forever's Dedicated Study and Essence of Innovation (23 hours each).
+- Salt Shaker: 71 hours, as WoW Forever has it (was 72).
+
 ## v0.10.0 (2026-12-23)
 
 - New plugin: Profession cooldowns. Mooncloth, Transmute: Arcanite and Legionite, and the Salt Shaker on all your characters, with the time each one is ready ("2d 4h (Tue 21:30)"). The bar shows how many are ready, else the next one. Each character adds its own when it logs in, crafts one, opens its profession or carries a Salt Shaker.
