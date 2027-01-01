@@ -56,7 +56,9 @@ local obj
 ---------------------------------------------------------------------------------------------------------------------
 -- Saved: EverlookBarDB.cooldowns[character] = { class = "MAGE", name = "Name", seen = time,
 --   cds = { [key] = { ready = epoch seconds (0: ready), told = the ready time already announced,
---     ok = true once the character is known to have it: unconfirmed ones (saved by v0.10.0's first build) aren't listed } } }
+--     ok = true once the character is known to have it: unconfirmed ones (saved by v0.10.0's first build) aren't listed,
+--     made = true: crafted (or used) on this character, learned = true: the profession window says it is learned.
+--     Only those two, or a running cooldown of a recipe's own, prove it against a skill below the recipe's. } } }
 
 local function store()
 	ns.db.cooldowns = type(ns.db.cooldowns) == "table" and ns.db.cooldowns or {}
@@ -148,13 +150,30 @@ function M.Skill(prof)
 end
 
 -- Too low a skill for the recipe (or not the profession at all): false. Enough: true. nil: can't tell.
+-- Also the skill itself (0: the character doesn't have the profession).
 local function skillAllows(cd)
 	if not cd.skill then return nil end
 	local rank = M.Skill(cd.prof)
 	if rank == nil then return nil end
-	return rank >= cd.skill
+	return rank >= cd.skill, rank
 end
 M.SkillAllows = skillAllows
+
+-- Proof that this character has the recipe: crafted it, the profession window's own "learned", or a running cooldown
+-- of a recipe that shares it with no other (Mooncloth). A skill number never overrules that; nothing else counts.
+local function proven(cd, e, now)
+	if type(e) ~= "table" then return false end
+	if e.made or e.learned then return true end
+	return cd.own == true and type(e.ready) == "number" and e.ready > (now or time())
+end
+M.Proven = proven
+
+-- A cooldown saved as running is never ended early by a read of 0: the game shows no cooldown at all for recipes it
+-- keeps out of the spell book, and cooldowns here don't end early.
+local function noEarlyEnd(e, left, now)
+	if left == 0 and type(e) == "table" and type(e.ready) == "number" and e.ready > (now or time()) then return nil end
+	return left
+end
 
 -- One cooldown's time left in, as this character has it. known: true (yes), false (no) or nil (can't tell: keep).
 function M.Set(c, cd, known, left)
@@ -180,8 +199,10 @@ end
 
 -- Everything this character can tell now. Recipes not in the spell book (most of them on this client) stay as
 -- they were learned from a craft or the profession window.
+-- This also cleans what older versions saved: below the recipe's skill without proof, it is taken off.
 function M.Scan()
 	local c = me()
+	local now = time()
 	for _, cd in ipairs(M.LIST) do
 		if cd.kind == "item" then
 			local has = hasItem(cd.id)
@@ -189,71 +210,110 @@ function M.Scan()
 		else
 			-- (a cooldown alone says nothing: Arcanite and Legionite share one, known or not)
 			local known = knowsSpell(cd.id) or nil
-			local allows = skillAllows(cd)
+			local allows, rank = skillAllows(cd)
 			local e = c.cds[cd.key]
-			local left = spellCd(cd.id)
-			-- confirmed (crafted, or in the profession window): a skill number never takes it off
-			if allows == false and not (e and e.ok) then known = false
-			-- saved before and the skill for it: still known (most recipes aren't in the spell book here)
-			elseif allows == true and e then known = true
+			local left = noEarlyEnd(e, spellCd(cd.id), now)
+			local ownRuns = cd.own and left and left > 0
+			-- not the profession at all: off, whatever was saved
+			if allows == false and rank == 0 then known = false
+			-- below the recipe's skill: off unless proven (crafted, the window's "learned", its own cooldown running)
+			elseif allows == false and not (ownRuns or proven(cd, e, now)) then known = false
 			-- its own cooldown running: crafted, so known
-			elseif cd.own and allows ~= false and left and left > 0 then known = true end
+			elseif ownRuns and allows ~= false then known = true end
 			if known ~= nil or e then M.Set(c, cd, known, left) end
 		end
 	end
 end
 
 -- The profession window: which tracked recipes it has, and their cooldowns (Blizzard's list of the open profession).
+local function try(f, ...)
+	if type(f) ~= "function" then return nil end
+	local ok, v = pcall(f, ...)
+	if ok then return v end
+	return nil
+end
+
 function M.ScanWindow()
-	local c = me()
 	local T = C_TradeSkillUI
 	if T and T.GetAllRecipeIDs then
-		local ok, ids = pcall(T.GetAllRecipeIDs)
-		if ok and type(ids) == "table" then
-			-- the open profession's tracked recipes it doesn't list: not known (taken off)
-			local prof
-			if T.GetBaseProfessionInfo then
-				local info = T.GetBaseProfessionInfo()
-				prof = type(info) == "table" and ns.Num(info.professionID) or nil
+		local ids = try(T.GetAllRecipeIDs)
+		if type(ids) == "table" then
+			-- another player's profession (a chat link, the guild list) or an NPC's: not this character's
+			if try(T.IsTradeSkillLinked) or try(T.IsTradeSkillGuild) or try(T.IsNPCCrafting) then return end
+			local base = try(T.GetBaseProfessionInfo)
+			local prof = type(base) == "table" and ns.Num(base.professionID) or nil
+			-- right after switching professions the list can still hold the previous one's recipes: wait for the
+			-- next update (the window sends several while it fills)
+			local name = type(base) == "table" and ns.Str(base.professionName) or nil
+			if name and name ~= "" and ids[1] ~= nil and T.GetProfessionInfoByRecipeID then
+				local p = try(T.GetProfessionInfoByRecipeID, ids[1])
+				local a = type(p) == "table" and ns.Str(p.professionName) or nil
+				local b = type(p) == "table" and ns.Str(p.parentProfessionName) or nil
+				if (a and a ~= "" or b and b ~= "") and a ~= name and b ~= name and not (a and a:find(name, 1, true)) then
+					return
+				end
 			end
-			-- a recipe is learned unless its info says not (the list can hold the profession's unlearned recipes)
+			local c = me()
+			local now = time()
+			-- learned: true only when the window says so; false when it says not; nil when it doesn't say
 			local function learned(id)
-				if not T.GetRecipeInfo then return true end
-				local ok2, info = pcall(T.GetRecipeInfo, id)
-				if ok2 and type(info) == "table" and info.learned == false then return false end
-				return true
+				local info = try(T.GetRecipeInfo, id)
+				if type(info) ~= "table" then return nil end
+				if info.learned == true then return true end
+				if info.learned == false then return false end
+				return nil
 			end
+			-- the open profession's tracked recipes it doesn't list: an unconfirmed one is taken off. A proven one, or a
+			-- confirmed one with its cooldown running, stays (the list may be incomplete).
 			if prof and #ids > 0 then
-				local has = {}
-				for _, id in ipairs(ids) do if learned(id) then has[ns.Num(id) or -1] = true end end
+				local listed = {}
+				for _, id in ipairs(ids) do listed[ns.Num(id) or -1] = true end
 				for _, cd in ipairs(M.LIST) do
-					if cd.kind == "spell" and cd.prof == prof and not has[cd.id] then c.cds[cd.key] = nil end
+					local e = c.cds[cd.key]
+					if cd.kind == "spell" and cd.prof == prof and e and not listed[cd.id] and not proven(cd, e, now)
+						and not (e.ok and type(e.ready) == "number" and e.ready > now) then
+						c.cds[cd.key] = nil
+					end
 				end
 			end
 			for _, id in ipairs(ids) do
-				local cd = BY_SPELL[ns.Num(id) or -1]
-				-- learned in the window is the game's own word: no skill number overrides it
-				if cd and not learned(id) then
-					c.cds[cd.key] = nil
-				elseif cd then
-					local left
-					if T.GetRecipeCooldown then left = ns.Num((T.GetRecipeCooldown(id))) end
-					if left == nil then left = spellCd(cd.id) end
-					M.Set(c, cd, true, left)
+				local n = ns.Num(id) or -1
+				local cd = BY_SPELL[n]
+				if cd and cd.kind == "spell" and cd.id == n then
+					local e = c.cds[cd.key]
+					local l = learned(id)
+					if l == false then
+						-- not learned, says the window: off, unless crafted on this character
+						if not (e and (e.made or (cd.own and type(e.ready) == "number" and e.ready > now))) then
+							c.cds[cd.key] = nil
+						end
+					elseif l == true or e then
+						local left
+						if T.GetRecipeCooldown then left = ns.Num((try(T.GetRecipeCooldown, id))) end
+						if left == nil then left = spellCd(cd.id) end
+						left = noEarlyEnd(e, left, now)
+						-- learned in the window is the game's own word: no skill number overrides it. Not said: the
+						-- entry keeps what it was (its time is kept up to date), it is not confirmed by this.
+						M.Set(c, cd, l == true or nil, left)
+						if l == true and c.cds[cd.key] then c.cds[cd.key].learned = true end
+					end
 				end
 			end
 			return
 		end
 	end
+	local c = me()
 	-- the older list: GetTradeSkillInfo by index, the recipe's spell in its link
 	if GetNumTradeSkills and GetTradeSkillRecipeLink then
 		for i = 1, (ns.Num(GetNumTradeSkills()) or 0) do
 			local link = ns.Str(GetTradeSkillRecipeLink(i))
 			local id = link and tonumber(link:match("enchant:(%d+)") or link:match("spell:(%d+)"))
 			local cd = id and BY_SPELL[id]
-			if cd then
+			if cd and cd.kind == "spell" then
+				-- this list holds only learned recipes
 				local left = GetTradeSkillCooldown and ns.Num(GetTradeSkillCooldown(i)) or 0
-				M.Set(c, cd, true, left or 0)
+				M.Set(c, cd, true, noEarlyEnd(c.cds[cd.key], left or 0))
+				if c.cds[cd.key] then c.cds[cd.key].learned = true end
 			end
 		end
 	end
@@ -267,6 +327,8 @@ function M.Cast(spellID)
 	if not cd then return false end
 	local c = me()
 	M.Set(c, cd, true, cd.hours * 3600)
+	-- crafted with this exact spell: the proof it is learned
+	if c.cds[cd.key] then c.cds[cd.key].made = true end
 	return true
 end
 

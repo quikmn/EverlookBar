@@ -3118,7 +3118,8 @@ step("Profession cooldowns: every character's, with the time each is ready, told
 	C.Me().cds.spell1317279 = { ready = now + 3600 }   -- saved by the old version
 	local T0 = C_TradeSkillUI
 	C_TradeSkillUI = { GetAllRecipeIDs = function() return { 17187, 11479 } end,
-		GetBaseProfessionInfo = function() return { professionID = 171 } end, GetRecipeCooldown = function() return 3600 end }
+		GetBaseProfessionInfo = function() return { professionID = 171 } end, GetRecipeCooldown = function() return 3600 end,
+		GetRecipeInfo = function() return { learned = true } end }
 	C.ScanWindow()
 	C_TradeSkillUI = T0
 	check(C.Me().cds.spell17187 and not C.Me().cds.spell1317279, "the window: Arcanite yes, Legionite gone")
@@ -3173,6 +3174,69 @@ step("Profession cooldowns: every character's, with the time each is ready, told
 	C.Me().cds.spell18560 = nil
 	C.Scan()
 	check(listed("spell18560"), "a running Mooncloth cooldown: known again")
+	-- the window can list recipes without saying they are learned: that is no proof (Alchemy 220, no Arcanite)
+	who = "Lowalc"
+	P.Read = function() return { { id = 171, rank = 220 } } end
+	P.Row = function(id) if id == 171 then return { id = 171, rank = 220 } end end
+	cds = { [17187] = { MOCK.time, 47 * 3600 } }   -- the shared transmute cooldown running (Iron to Gold, say)
+	C_TradeSkillUI = { GetAllRecipeIDs = function() return { 11479, 17187 } end,
+		GetBaseProfessionInfo = function() return { professionID = 171 } end, GetRecipeCooldown = function() return 47 * 3600 end,
+		GetRecipeInfo = function(id) if id == 11479 then return { learned = true } end return {} end }
+	C.ScanWindow()
+	check(not C.Me().cds.spell17187, "Arcanite listed without 'learned': not tracked")
+	C.Scan()
+	check(not listed("spell17187"), "nor after a scan")
+	-- saved as confirmed by an older version, below the skill, no proof: cleaned on the character's next scan
+	C.Me().cds.spell17187 = { ok = true, ready = now + 47 * 3600 }
+	C_TradeSkillUI = T0
+	C.Scan()
+	check(not C.Me().cds.spell17187, "an unproven Arcanite at Alchemy 220: taken off")
+	-- proof keeps it: the window's own "learned", or a craft of that exact spell
+	C.Me().cds.spell17187 = { ok = true, learned = true, ready = now + 47 * 3600 }
+	C.Scan()
+	check(listed("spell17187"), "learned in the window: kept below the skill in our list")
+	C.Me().cds.spell17187 = nil
+	check(C.Cast(17187), "an Arcanite craft")
+	C.Scan()
+	check(listed("spell17187") and C.Me().cds.spell17187.made, "crafted: kept and marked made")
+	C.Me().cds.spell17187 = nil
+	-- a Mooncloth craft: 95 hours even when the game shows no cooldown for it, through scans and windows
+	who = "Tailor"
+	P.Read = function() return { { id = 197, rank = 232 }, { id = 171, rank = 220 } } end
+	P.Row = function(id) if id == 197 then return { id = 197, rank = 232 } elseif id == 171 then return { id = 171, rank = 220 } end end
+	cds = {}                                        -- GetSpellCooldown says nothing for it
+	check(C.Cast(18560), "Mooncloth crafted")
+	C.Scan()
+	eq(C.Me().cds.spell18560.ready, now + 95 * 3600, "a read of 0 doesn't end it: 95 hours")
+	-- the Tailoring window lists it under another ID, or not at all: the running one stays
+	C_TradeSkillUI = { GetAllRecipeIDs = function() return { 3865, 18401 } end,
+		GetBaseProfessionInfo = function() return { professionID = 197, professionName = "Tailoring" } end,
+		GetRecipeInfo = function() return { learned = true } end, GetRecipeCooldown = function() return 0 end }
+	C.ScanWindow()
+	check(listed("spell18560"), "a window scan that doesn't list it keeps a confirmed Mooncloth")
+	-- the window says 0 for it: a running one isn't ended early
+	C_TradeSkillUI.GetAllRecipeIDs = function() return { 18560 } end
+	C.ScanWindow()
+	eq(C.Me().cds.spell18560.ready, now + 95 * 3600, "GetRecipeCooldown 0: still 95 hours")
+	check(C.Me().cds.spell18560.learned, "learned in the window")
+	-- right after switching from Alchemy, the Tailoring window still holds Alchemy's list: not read
+	C.Me().cds.spell18560 = { ready = 0 }            -- unconfirmed, would be taken off by a real Tailoring list
+	C_TradeSkillUI.GetAllRecipeIDs = function() return { 11479, 17187 } end
+	C_TradeSkillUI.GetProfessionInfoByRecipeID = function() return { professionName = "Alchemy" } end
+	C.ScanWindow()
+	check(C.Me().cds.spell18560, "a stale list from the last profession changes nothing")
+	C_TradeSkillUI.GetAllRecipeIDs = function() return { 3865, 18401 } end
+	C_TradeSkillUI.GetProfessionInfoByRecipeID = function() return { professionName = "Tailoring" } end
+	C.ScanWindow()
+	check(not C.Me().cds.spell18560, "the real Tailoring list without it: the unconfirmed one is taken off")
+	-- another player's Alchemy from a chat link: nothing of it is this character's
+	C_TradeSkillUI = { GetAllRecipeIDs = function() return { 17187, 18560 } end, IsTradeSkillLinked = function() return true end,
+		GetBaseProfessionInfo = function() return { professionID = 171 } end, GetRecipeInfo = function() return { learned = true } end }
+	C.ScanWindow()
+	C_TradeSkillUI = T0
+	check(not C.Me().cds.spell17187 and not C.Me().cds.spell18560, "a linked profession adds nothing")
+	ns.db.cooldowns["Lowalc-PvP"], ns.db.cooldowns["Tailor-PvP"] = nil, nil
+	P.Read = function() return { { id = 197, rank = 232 }, { id = 171, rank = 290 } } end
 	-- no Tailoring: a running cooldown doesn't list it
 	who = "Nope"
 	P.Row = function() return nil end

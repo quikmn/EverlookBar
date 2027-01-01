@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.2 (2027-01-01)
+
+- Profession cooldowns: a recipe counts as yours only when you have crafted it or your profession window says it is learned. One saved without that proof and below the recipe's skill is taken off on that character's next login.
+- A running cooldown stays when you open a profession window that doesn't list it, and no longer shows as ready early when the game reports no cooldown for it. A Mooncloth craft always shows: the game's time, or 95 hours when the game doesn't say.
+- Another player's profession (opened from a chat link) and the first moment of the window after switching professions no longer change your cooldowns.
+
 ## v0.10.1 (2027-01-01)
 
 - Profession cooldowns: Mooncloth now shows for every tailor who can make it. WoW Forever teaches it at Tailoring 230, but the list asked for 250, so a Mooncloth made at 230 to 249 was taken off again a second after the craft.
