@@ -5,7 +5,7 @@
 -- ready. When one comes ready (on this character or an alt) a chat line and a sound say so, once; on login a line
 -- lists what is ready.
 -- The bar: "2 ready" in green, else the next one ("Mooncloth 1d 4h"). Click: open the profession of a cooldown that
--- is ready on this character.
+-- is ready on this character. Characters on your other WoW accounts come from Accounts.lua (the EverlookDB App).
 local _, ns = ...
 local U = ns.Util
 
@@ -382,10 +382,71 @@ function M.Repair(c)
 	end
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- Your other WoW accounts. The game lets an addon read only its own account's saved data; the EverlookDB App copies
+-- every account's EverlookBarDB.cooldowns into Accounts.lua (EverlookBarAccounts), which the game loads before this
+-- file, at login and /reload. Read once here. A character this account has saved itself is skipped (its own data
+-- wins); the others are shown and reminded of, never written into EverlookBarDB. Each is only as fresh as that
+-- account's last logout or /reload: its "seen" time.
+
+-- charKey -> { name, class, seen, cds = { [key] = { ready, ok } }, other = true }, copies checked value by value
+M.others = {}
+
+function M.LoadAccounts(src)
+	local out = {}
+	M.others = out
+	if type(src) ~= "table" or src.version ~= 1 or type(src.accounts) ~= "table" then return 0 end
+	local n = 0
+	for _, a in ipairs(src.accounts) do
+		local chars = type(a) == "table" and a.chars
+		if type(chars) == "table" then
+			for key, c in pairs(chars) do
+				if type(key) == "string" and type(c) == "table" and type(c.name) == "string" and type(c.cds) == "table" then
+					local copy = { name = c.name, class = type(c.class) == "string" and c.class or nil,
+						seen = tonumber(c.seen) or 0, cds = {}, other = true }
+					for k, e in pairs(c.cds) do
+						if BY_KEY[k] and type(e) == "table" then
+							copy.cds[k] = { ready = tonumber(e.ready), ok = e.ok == true or nil }
+						end
+					end
+					-- a character in two accounts' copies (moved): the one seen last
+					local had = out[key]
+					if not had or copy.seen > had.seen then
+						if not had then n = n + 1 end
+						M.Repair(copy)
+						out[key] = copy
+					end
+				end
+			end
+		end
+	end
+	return n
+end
+M.LoadAccounts(rawget(_G, "EverlookBarAccounts"))
+
+-- The other accounts' characters this account hasn't saved itself, with the key: key, char.
+local function others()
+	local all = store()
+	return function(_, prev)
+		local key, c = next(M.others, prev)
+		while key ~= nil and all[key] ~= nil do key, c = next(M.others, key) end
+		return key, c
+	end
+end
+M.Others = others
+
+-- How old a saved copy is: "12 min", "3 h", "2 d".
+function M.AgoText(s)
+	s = math.max(0, math.floor(s or 0))
+	if s < 3600 then return math.max(1, math.floor(s / 60)) .. " min" end
+	if s < 48 * 3600 then return math.floor(s / 3600) .. " h" end
+	return math.floor(s / 86400) .. " d"
+end
+
 -- Characters with saved cooldowns not confirmed yet (not listed until that character logs in): their names.
 function M.Unchecked()
 	local mine, out = M.CharKey(), {}
-	for key, c in pairs(store()) do
+	local function each(key, c)
 		if key ~= mine and type(c) == "table" and type(c.cds) == "table" then
 			local n, ok = 0, 0
 			for k, e in pairs(c.cds) do
@@ -398,27 +459,35 @@ function M.Unchecked()
 			if n > 0 and ok == 0 then out[#out + 1] = c end
 		end
 	end
+	for key, c in pairs(store()) do each(key, c) end
+	for key, c in others() do each(key, c) end
 	table.sort(out, function(a, b) return tostring(a.name) < tostring(b.name) end)
 	return out
 end
 
--- Every cooldown of every character, as rows { char, charKey, cd, ready, mine }, ready ones first then soonest.
+-- Every cooldown of every character, as rows { char, charKey, cd, ready, mine, other }, ready ones first then soonest.
+-- other: a character of another WoW account (read only, as that account last saved it).
 function M.Rows(now)
 	now = now or time()
 	local mine = M.CharKey()
 	local out = {}
-	for key, c in pairs(store()) do
-		if type(c) == "table" and type(c.cds) == "table" then
-			if not c.repaired then M.Repair(c); c.repaired = true end
-			for k, e in pairs(c.cds) do
-				local cd = BY_KEY[k]
-				if cd and shown(cd) and type(e) == "table" and e.ready and e.ok then
-					out[#out + 1] = { char = c, charKey = key, cd = cd, e = e, ready = e.ready, mine = key == mine,
-						isReady = e.ready <= now }
-				end
+	local function add(key, c)
+		for k, e in pairs(c.cds) do
+			local cd = BY_KEY[k]
+			if cd and shown(cd) and type(e) == "table" and e.ready and e.ok then
+				out[#out + 1] = { char = c, charKey = key, cd = cd, e = e, ready = e.ready, mine = key == mine,
+					other = c.other, isReady = e.ready <= now }
 			end
 		end
 	end
+	for key, c in pairs(store()) do
+		if type(c) == "table" and type(c.cds) == "table" then
+			if not c.repaired then M.Repair(c); c.repaired = true end
+			add(key, c)
+		end
+	end
+	-- another account's characters (Accounts.lua): a ready time in the past is ready, like any other
+	for key, c in others() do add(key, c) end
 	table.sort(out, function(a, b)
 		if a.isReady ~= b.isReady then return a.isReady end
 		if a.ready ~= b.ready then return a.ready < b.ready end
@@ -476,10 +545,18 @@ function M.Tooltip(tip)
 		g.rows[#g.rows + 1] = r
 		if r.isReady then g.ready = g.ready + 1 end
 	end
+	local anyOther = false
 	for _, g in ipairs(order) do
 		tip:AddLine(" ")
 		local right = g.ready > 0 and (GREEN .. g.ready .. " ready|r") or ""
-		tip:AddDoubleLine(colorName(g.char) .. (g.mine and (GREY .. "  (this character)|r") or ""), right)
+		local note = ""
+		if g.mine then note = GREY .. "  (this character)|r"
+		elseif g.char.other then
+			anyOther = true
+			-- only as fresh as that account's last logout or /reload
+			note = GREY .. "  (other account, saved " .. M.AgoText(now - (g.char.seen or 0)) .. " ago)|r"
+		end
+		tip:AddDoubleLine(colorName(g.char) .. note, right)
 		for _, r in ipairs(g.rows) do
 			local name = "    " .. icon(r.cd) .. r.cd.name
 			if r.isReady then
@@ -492,6 +569,9 @@ function M.Tooltip(tip)
 	end
 	waiting()
 	tip:AddLine(" ")
+	if anyOther then
+		ns.TipHint(tip, "Other account: copied by the EverlookDB App when that account last logged out or reloaded.")
+	end
 	ns.TipHint(tip, "Click: open the profession of one that is ready on this character.")
 end
 
@@ -506,6 +586,8 @@ local function say(msg)
 end
 
 -- Announce what came ready since last told, one line. login: everything that is ready, told before or not.
+-- Another account's entries keep "told" in memory only (they are never saved here): the login line after a /reload
+-- names what is ready anyway, so nothing is told twice.
 function M.Remind(login, now)
 	now = now or time()
 	if not ns:ModuleDB("cooldowns").alert then return 0 end
@@ -519,11 +601,13 @@ function M.Remind(login, now)
 	if #fresh == 0 then return 0 end
 	if login or #fresh > 1 then
 		local parts = {}
-		for _, r in ipairs(fresh) do parts[#parts + 1] = r.cd.name .. " (" .. colorName(r.char) .. ")" end
+		for _, r in ipairs(fresh) do
+			parts[#parts + 1] = r.cd.name .. " (" .. colorName(r.char) .. (r.other and ", other account" or "") .. ")"
+		end
 		say("ready to craft: " .. table.concat(parts, ", ") .. ".")
 	else
 		local r = fresh[1]
-		say(r.cd.name .. " is ready on " .. colorName(r.char) .. ".")
+		say(r.cd.name .. " is ready on " .. colorName(r.char) .. (r.other and " (other account)" or "") .. ".")
 	end
 	return #fresh
 end

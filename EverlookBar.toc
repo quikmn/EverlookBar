@@ -2,7 +2,7 @@
 ## Title: EverlookDB Bar
 ## Notes: Info bars for LibDataBroker plugins (XP, reputation, professions, performance, location, flight timer, boats and zeppelins, durability, mail, bags, quests, profession cooldowns, gold, clock, calendar) and a clean minimap.
 ## Author: quikmn
-## Version: 0.10.2
+## Version: 0.10.3
 ## SavedVariables: EverlookBarDB
 ## IconTexture: Interface\AddOns\EverlookBar\Media\icon
 ## X-License: GPL-3.0
@@ -12,6 +12,7 @@ Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\EverlookUI\EverlookUI.lua
+Accounts.lua
 Core.lua
 Layout.lua
 Host.lua

@@ -22,7 +22,7 @@ local function logHas(s)
 end
 
 -- Taint guard: our own files may only write these globals (Blizzard globals must never be written).
-local ALLOWED = { EverlookBar = true, EverlookBarDB = true, SLASH_EVERLOOKBAR1 = true, SLASH_EVERLOOKBAR2 = true, GetMinimapShape = true }
+local ALLOWED = { EverlookBar = true, EverlookBarDB = true, EverlookBarAccounts = true, SLASH_EVERLOOKBAR1 = true, SLASH_EVERLOOKBAR2 = true, GetMinimapShape = true }
 local globalWrites = {}
 local addonEnv = setmetatable({}, {
 	__index = _G,
@@ -3294,6 +3294,113 @@ step("Profession cooldowns: every character's, with the time each is ready, told
 	UnitName, GetRealmName, UnitClass, C_Spell, IsPlayerSpell, GetItemCount = saved.UnitName, saved.GetRealmName,
 		saved.UnitClass, saved.C_Spell, saved.IsPlayerSpell, saved.GetItemCount
 	C_Container.GetItemCooldown, PlaySound, time = saved.C_Container_cd, saved.PlaySound, saved.time
+end)
+
+step("Profession cooldowns: other WoW accounts from Accounts.lua, shown and reminded of, never saved", function()
+	local C = ns.modules.cooldowns
+	-- the shipped copy is empty and loads before the addon
+	local toc = assert(io.open(ROOT .. "/EverlookBar.toc")):read("*a")
+	check(toc:find("Accounts.lua\r?\nCore.lua"), "Accounts.lua listed before Core.lua")
+	eq(EverlookBarAccounts.version, 1, "shipped version")
+	eq(#EverlookBarAccounts.accounts, 0, "the shipped Accounts.lua is empty")
+	check(next(C.others) == nil, "nothing from the shipped copy")
+	local saved = { UnitName = UnitName, GetRealmName = GetRealmName, UnitClass = UnitClass, time = time, PlaySound = PlaySound }
+	local now = 1800000000
+	time = function() return now end
+	PlaySound = function() end
+	UnitName = function() return "Mira" end
+	GetRealmName = function() return "" end
+	UnitClass = function() return "Priest", "PRIEST" end
+	-- this account: Mira (playing) and Tomas, with Tomas's Arcanite ready in 2 hours
+	ns.db.cooldowns = {
+		["Mira-"] = { name = "Mira", class = "PRIEST", seen = now, cds = { spell18560 = { ready = now + 3600, ok = true } } },
+		["Tomas-"] = { name = "Tomas", class = "WARLOCK", seen = now - 50, cds = { spell17187 = { ready = now + 7200, ok = true } } },
+	}
+	-- the App's file: every account, this one too (an older copy of Tomas), and the other account's Rook and Pell
+	local file = { version = 1, accounts = {
+		{ chars = {
+			["Rook-"] = { name = "Rook", class = "WARLOCK", seen = now - 3 * 3600,
+				cds = { spell17187 = { ready = now - 600, ok = true }, spell1317279 = { ready = 0 } } },
+			["Pell-"] = { name = "Pell", class = "DRUID", seen = now - 90 * 60,
+				cds = { item15846 = { ready = now + 1800, ok = true }, spell99999 = { ready = 0, ok = true } } },
+			["Newb-"] = { name = "Newb", class = "MAGE", seen = now - 60, cds = { spell1317279 = { ready = 0 } } },
+		} },
+		{ chars = {} },
+		{ chars = {
+			["Tomas-"] = { name = "Tomas", class = "WARLOCK", seen = now - 9000, cds = { spell17187 = { ready = 0, ok = true } } },
+			["Mira-"] = { name = "Mira", class = "PRIEST", seen = now - 9000, cds = { spell18560 = { ready = 0, ok = true } } },
+		} },
+		{ chars = { ["Pell-"] = { name = "Pell", class = "DRUID", seen = now - 99999, cds = { item15846 = { ready = 0, ok = true } } } } },
+		"junk", { chars = "junk" }, { chars = { [5] = {}, ["Bad-"] = { name = 3, cds = {} } } },
+	} }
+	eq(C.LoadAccounts(file), 5, "five characters read (Pell once: the copy seen last)")
+	local rows = C.Rows(now)
+	local by = {}
+	for _, r in ipairs(rows) do by[r.charKey .. r.cd.key] = r end
+	check(by["Tomas-spell17187"] and by["Tomas-spell17187"].ready == now + 7200 and not by["Tomas-spell17187"].other,
+		"this account's own Tomas wins over the App's older copy")
+	check(by["Mira-spell18560"] and by["Mira-spell18560"].mine and not by["Mira-spell18560"].isReady, "the playing character's own data")
+	local rook = by["Rook-spell17187"]
+	check(rook and rook.other and rook.isReady, "Rook's Arcanite: other account, a ready time in the past is ready")
+	check(not by["Rook-spell1317279"], "an unconfirmed entry is not listed")
+	check(by["Pell-item15846"] and by["Pell-item15846"].ready == now + 1800, "Pell from the copy seen last")
+	eq(#rows, 4, "rows: Mira, Tomas, Rook, Pell")
+	check(ns.db.cooldowns["Rook-"] == nil and ns.db.cooldowns["Pell-"] == nil and ns.db.cooldowns["Newb-"] == nil,
+		"nothing of another account written into EverlookBarDB")
+	eq(C.Text(rows, now), "|cff62cf881 ready|r", "the bar counts another account's ready one")
+	-- reminders: the login line names it, then not again; Pell's Salt Shaker once when it comes ready
+	MOCK.log = {}
+	eq(C.Remind(true, now), 1, "login names Rook's Arcanite")
+	check(logHas("Rook") and logHas("other account"), "the line says it is on another account: " .. lastLog())
+	eq(C.Remind(false, now), 0, "not twice")
+	now = now + 1900
+	eq(C.Remind(false, now), 1, "Pell's Salt Shaker came ready: told")
+	check(lastLog():find("Salt Shaker is ready on", 1, true) and lastLog():find("(other account)", 1, true), lastLog())
+	eq(C.Remind(false, now), 0, "once")
+	check(ns.db.cooldowns["Pell-"] == nil, "told is not saved either")
+	-- a click can't open another account's profession
+	check(not C.Click(), "only other accounts' ones ready: the click does nothing")
+	-- the tooltip: grouped by character, with the copy's age, and one line on where it comes from
+	time = function() return now end
+	local tip = { lines = {} }
+	function tip:AddLine(t) self.lines[#self.lines + 1] = t end
+	function tip:AddDoubleLine(a, b) self.lines[#self.lines + 1] = a .. " | " .. b end
+	C.Tooltip(tip)
+	local all = table.concat(tip.lines, "\n")
+	check(all:find("Rook|r|cff8d94a3  (other account, saved 3 h ago)", 1, true), "Rook's age: " .. all)
+	check(all:find("Pell|r|cff8d94a3  (other account, saved 2 h ago)", 1, true), "Pell's age")
+	check(all:find("(this character)", 1, true), "Mira is this character")
+	local _, nOther = all:gsub("copied by the EverlookDB App", "")
+	eq(nOther, 1, "one line on where they come from")
+	check(all:find("Not checked yet: .*Newb"), "another account's unconfirmed character is named as not checked yet")
+	local _, nRook = all:gsub("Rook", "")
+	eq(nRook, 1, "Rook named once")
+	eq(C.AgoText(30), "1 min", "ago: under a minute"); eq(C.AgoText(47 * 60), "47 min", "minutes")
+	eq(C.AgoText(5 * 3600), "5 h", "hours"); eq(C.AgoText(3 * 86400), "3 d", "days")
+	-- only this account's characters: no line about other accounts
+	C.LoadAccounts({ version = 1, accounts = { { chars = { ["Tomas-"] = file.accounts[3].chars["Tomas-"] } } } })
+	tip.lines = {}
+	C.Tooltip(tip)
+	check(not table.concat(tip.lines, "\n"):find("EverlookDB App", 1, true), "no other account: no such line")
+	-- a file of another version, or nothing at all: nothing added, no error
+	eq(C.LoadAccounts({ version = 2, accounts = file.accounts }), 0, "unknown version: ignored")
+	eq(C.LoadAccounts(nil), 0, "no file: nothing")
+	eq(C.LoadAccounts("x"), 0, "not a table: nothing")
+	-- the App's real file, if the game is installed here (read only)
+	local real = "N:/World of Warcraft/_forever_/Interface/AddOns/EverlookBar/Accounts.lua"
+	local chunk = loadfile(real)
+	if chunk then
+		local env = {}
+		setfenv(chunk, env)
+		chunk()
+		check(type(env.EverlookBarAccounts) == "table", "the real file defines EverlookBarAccounts")
+		check(C.LoadAccounts(env.EverlookBarAccounts) >= 0, "the real file reads")
+		C.Rows(now); C.Tooltip({ AddLine = function() end, AddDoubleLine = function() end })
+		print("         real Accounts.lua: " .. (function() local n = 0 for _ in pairs(C.others) do n = n + 1 end return n end)() .. " characters")
+	end
+	C.LoadAccounts(nil)
+	ns.db.cooldowns = nil
+	UnitName, GetRealmName, UnitClass, time, PlaySound = saved.UnitName, saved.GetRealmName, saved.UnitClass, saved.time, saved.PlaySound
 end)
 
 print(string.format("\n%d passed, %d failed", passes, #failures))
